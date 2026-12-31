@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="de" data-theme="slate">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="description" content="Chess 2 – Moderne Offline-Schach-PWA als Grundlage für Spezial-Tools." />
+    <title>Chess 2 – Schach PWA</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <img src="./icons/icon.svg" alt="Chess 2 Logo" class="brand-icon" />
+          <div class="brand-title">
+            <span>Chess 2</span>
+            <span class="badge-classic">Klassik-Basis</span>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span id="victory-pill" class="status-pill victory" hidden>🏆 Gewinnkarten</span>
+          <span id="crazy-pill" class="status-pill crazy" hidden>🌈 Crazy</span>
+          <span id="p2p-pill" class="status-pill p2p" hidden>P2P verbunden</span>
+          <span id="pwa-status" class="status-pill">PWA wird geladen…</span>
+          <button id="btn-install" class="btn btn-primary btn-sm" hidden>Installieren</button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="board-column" aria-label="Spielfeld">
+          <div id="player-top" class="player-bar">
+            <div class="player-meta">
+              <span class="color-dot b"></span>
+              <div>
+                <div class="player-name" id="name-top">Schwarz</div>
+                <div class="captured-row" id="captured-top"></div>
+              </div>
+            </div>
+            <div id="clock-top" class="clock" hidden>∞</div>
+          </div>
+
+          <div class="board-frame">
+            <div id="board"></div>
+          </div>
+
+          <div id="player-bottom" class="player-bar active">
+            <div class="player-meta">
+              <span class="color-dot w"></span>
+              <div>
+                <div class="player-name" id="name-bottom">Weiß</div>
+                <div class="captured-row" id="captured-bottom"></div>
+              </div>
+            </div>
+            <div id="clock-bottom" class="clock" hidden>∞</div>
+          </div>
+
+          <div id="status-banner" class="status-banner" role="status" aria-live="polite">
+            <span id="status-text">Weiß ist am Zug</span>
+            <span id="status-sub" style="font-size:0.8rem;color:var(--text-muted)"></span>
+          </div>
+
+          <div id="p2p-request-bar" class="request-bar" hidden>
+            <span id="p2p-request-text"></span>
+            <div class="request-actions">
+              <button id="btn-req-accept" class="btn btn-primary btn-sm">Annehmen</button>
+              <button id="btn-req-decline" class="btn btn-sm">Ablehnen</button>
+            </div>
+          </div>
+        </section>
+
+        <aside class="side-column">
+          <section class="panel" aria-label="Spielsteuerung">
+            <div class="panel-header">
+              <h2 class="panel-title">Spiel</h2>
+              <span id="mode-label" class="status-pill">Lokal (2 Spieler)</span>
+            </div>
+            <div class="btn-grid">
+              <button id="btn-new-game" class="btn btn-primary">Neues Spiel</button>
+              <button id="btn-p2p" class="btn btn-accent">Online (P2P)</button>
+              <button id="btn-undo" class="btn">Zurücknehmen</button>
+              <button id="btn-flip" class="btn">Brett drehen</button>
+              <button id="btn-fen" class="btn">FEN Export/Import</button>
+              <button id="btn-rematch" class="btn btn-primary" hidden>Revanche</button>
+              <button id="btn-draw" class="btn">Remis</button>
+              <button id="btn-resign" class="btn btn-danger">Aufgeben</button>
+            </div>
+          </section>
+
+          <section class="panel" aria-label="Zugverlauf">
+            <div class="panel-header">
+              <h2 class="panel-title">Züge</h2>
+              <span id="move-count" style="font-size:0.78rem;color:var(--text-muted)">0 Züge</span>
+            </div>
+            <div id="move-list" class="move-list">
+              <div class="move-empty">Noch keine Züge gespielt.</div>
+            </div>
+          </section>
+
+          <section id="panel-victory" class="panel panel-victory" aria-label="Alternative Gewinnkarten" hidden>
+            <div class="panel-header">
+              <h2 class="panel-title">Gewinnkarten</h2>
+              <span id="victory-badge" class="badge-victory">Geheim · 3 Ziele</span>
+            </div>
+            <div id="victory-hand" class="victory-hand"></div>
+            <div id="opponent-victory-section" class="opponent-cards-section" hidden>
+              <div class="opponent-section-title">👁 Gegner-Gewinnkarten</div>
+              <div id="opponent-victory-hand" class="victory-hand"></div>
+            </div>
+            <p class="tools-hint">
+              Erfülle <strong>1</strong> deiner 3 Ziele für den sofortigen Sieg!
+            </p>
+          </section>
+
+          <section class="panel" aria-label="Chess 2 Spezial-Tools">
+            <div class="panel-header">
+              <h2 class="panel-title">Spezial-Karten</h2>
+              <span id="opponent-cards-count" class="badge-classic">Gegner: 0</span>
+            </div>
+            <div id="card-target-banner" class="card-target-banner" hidden>
+              <span id="card-target-text">Ziel auf dem Brett wählen…</span>
+              <button id="btn-card-cancel" class="btn btn-sm" type="button">Abbrechen</button>
+            </div>
+            <div id="cards-hand" class="cards-hand">
+              <div class="move-empty">Keine Karten im Klassik-Modus.</div>
+            </div>
+            <div id="opponent-cards-section" class="opponent-cards-section" hidden>
+              <div class="opponent-section-title">👁 Gegner-Karten</div>
+              <div id="opponent-cards-hand" class="opponent-cards-hand"></div>
+            </div>
+            <p class="tools-hint" id="tools-hint">
+              Max. 1 Karte pro Zug. Einfach = 5, Normal = 4, Schwer = 3 Karten.
+            </p>
+          </section>
+
+          <section class="panel" aria-label="Einstellungen">
+            <div class="panel-header">
+              <h2 class="panel-title">Einstellungen</h2>
+            </div>
+            <div class="settings-grid">
+              <label class="field">
+                <span>Brett-Design</span>
+                <select id="select-theme">
+                  <option value="slate">Slate (Dunkelblau)</option>
+                  <option value="emerald">Emerald (Klassik)</option>
+                  <option value="walnut">Walnut (Holz)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Sound</span>
+                <select id="select-sound">
+                  <option value="on">An</option>
+                  <option value="off">Aus</option>
+                </select>
+              </label>
+            </div>
+            <label class="toggle-row">
+              <span>Koordinaten anzeigen</span>
+              <input id="check-coords" type="checkbox" checked />
+            </label>
+            <label class="toggle-row">
+              <span>Brett automatisch drehen (Lokal)</span>
+              <input id="check-autoflip" type="checkbox" />
+            </label>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <!-- Promotion Modal -->
+    <div id="modal-promo" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="promo-title">
+      <div class="modal">
+        <h2 id="promo-title">Bauernumwandlung wählen</h2>
+        <div id="promo-grid" class="promo-grid"></div>
+      </div>
+    </div>
+
+    <!-- New Game Modal -->
+    <div id="modal-new" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="new-title">
+      <div class="modal">
+        <h2 id="new-title">Neues Spiel starten</h2>
+        <label class="field">
+          <span>Spielmodus</span>
+          <select id="new-mode">
+            <option value="local">Lokal (2 Spieler)</option>
+            <option value="ai">Gegen KI</option>
+          </select>
+        </label>
+        <div id="ai-options" class="settings-grid" hidden>
+          <label class="field">
+            <span>KI-Stärke</span>
+            <select id="new-difficulty">
+              <option value="easy">Leicht</option>
+              <option value="medium" selected>Mittel</option>
+              <option value="hard">Schwer</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Deine Farbe</span>
+            <select id="new-color">
+              <option value="w" selected>Weiß</option>
+              <option value="b">Schwarz</option>
+            </select>
+          </label>
+          <label class="toggle-row" style="grid-column: 1 / -1; padding-top: 2px;">
+            <span>KI darf Spezial-Karten nutzen</span>
+            <input id="new-ai-cards" type="checkbox" checked />
+          </label>
+        </div>
+        <div class="settings-grid">
+          <label class="field">
+            <span>Karten-Schwierigkeit</span>
+            <select id="new-cards-diff">
+              <option value="easy">Einfach (5 Karten)</option>
+              <option value="normal" selected>Normal (4 Karten)</option>
+              <option value="hard">Schwer (3 Karten)</option>
+              <option value="classic">Klassik (0 Karten)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Kartenwahl</span>
+            <select id="new-cards-pick">
+              <option value="random" selected>Zufällig</option>
+              <option value="pick">Selbst auswählen</option>
+            </select>
+          </label>
+        </div>
+        <label class="toggle-row crazy-toggle">
+          <span>🌈 Crazy-Modus (+1 Crazy-Karte pro Spieler)</span>
+          <input id="new-crazy-mode" type="checkbox" />
+        </label>
+        <label class="toggle-row victory-toggle">
+          <span>🏆 Gewinnkarten-Modus (3 alternative Siegziele)</span>
+          <input id="new-victory-mode" type="checkbox" />
+        </label>
+        <div id="new-victory-options" hidden>
+          <label class="field">
+            <span>Gewinnkarten-Verteilung</span>
+            <select id="new-victory-shared">
+              <option value="different" selected>Unterschiedlich (je 3 eigene)</option>
+              <option value="same">Gleich (Wettrennen um dieselben 3)</option>
+            </select>
+          </label>
+        </div>
+        <label class="toggle-row">
+          <span>👁 Gegner-Karten sichtbar (Spezial-, Crazy- &amp; Gewinnkarten)</span>
+          <input id="new-reveal-cards" type="checkbox" />
+        </label>
+        <label class="field">
+          <span>Bedenkzeit</span>
+          <select id="new-time">
+            <option value="none" selected>Ohne Uhr</option>
+            <option value="180+2">Blitz 3 + 2</option>
+            <option value="300+0">Blitz 5 + 0</option>
+            <option value="600+0">Schnell 10 + 0</option>
+            <option value="900+10">Rapid 15 + 10</option>
+          </select>
+        </label>
+        <div class="modal-actions">
+          <button id="btn-new-cancel" class="btn">Abbrechen</button>
+          <button id="btn-new-confirm" class="btn btn-primary">Starten</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- FEN Modal -->
+    <div id="modal-fen" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="fen-title">
+      <div class="modal">
+        <h2 id="fen-title">FEN Export / Import</h2>
+        <label class="field">
+          <span>Aktuelle Stellung (FEN)</span>
+          <textarea id="fen-input" rows="3" spellcheck="false"></textarea>
+        </label>
+        <div class="modal-actions">
+          <button id="btn-fen-copy" class="btn">Kopieren</button>
+          <button id="btn-fen-load" class="btn btn-primary">Laden</button>
+          <button id="btn-fen-close" class="btn">Schließen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- P2P Multiplayer Modal -->
+    <div id="modal-p2p" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="p2p-title">
+      <div class="modal modal-wide">
+        <div class="panel-header">
+          <h2 id="p2p-title">Online-Multiplayer (Peer-to-Peer)</h2>
+          <span class="badge-classic">Kein Server</span>
+        </div>
+
+        <div class="p2p-tabs" role="tablist">
+          <button id="tab-p2p-host" class="p2p-tab active" type="button" role="tab" aria-selected="true">
+            Spiel hosten
+          </button>
+          <button id="tab-p2p-join" class="p2p-tab" type="button" role="tab" aria-selected="false">
+            Spiel beitreten
+          </button>
+        </div>
+
+        <div id="pane-p2p-host" class="p2p-pane">
+          <div class="settings-grid">
+            <label class="field">
+              <span>Deine Farbe</span>
+              <select id="p2p-host-color">
+                <option value="w" selected>Weiß</option>
+                <option value="b">Schwarz</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Bedenkzeit</span>
+              <select id="p2p-host-time">
+                <option value="none" selected>Ohne Uhr</option>
+                <option value="180+2">Blitz 3 + 2</option>
+                <option value="300+0">Blitz 5 + 0</option>
+                <option value="600+0">Schnell 10 + 0</option>
+                <option value="900+10">Rapid 15 + 10</option>
+              </select>
+            </label>
+          </div>
+          <div class="settings-grid">
+            <label class="field">
+              <span>Karten-Schwierigkeit</span>
+              <select id="p2p-host-cards-diff">
+                <option value="easy">Einfach (5 Karten)</option>
+                <option value="normal" selected>Normal (4 Karten)</option>
+                <option value="hard">Schwer (3 Karten)</option>
+                <option value="classic">Klassik (0 Karten)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Kartenwahl</span>
+              <select id="p2p-host-cards-pick">
+                <option value="random" selected>Zufällig</option>
+                <option value="pick">Selbst auswählen</option>
+              </select>
+            </label>
+          </div>
+          <label class="toggle-row crazy-toggle">
+            <span>🌈 Crazy-Modus (+1 Crazy-Karte)</span>
+            <input id="p2p-host-crazy-mode" type="checkbox" />
+          </label>
+          <label class="toggle-row victory-toggle">
+            <span>🏆 Gewinnkarten-Modus (3 Siegziele)</span>
+            <input id="p2p-host-victory-mode" type="checkbox" />
+          </label>
+          <div id="p2p-victory-options" hidden>
+            <label class="field">
+              <span>Gewinnkarten-Verteilung</span>
+              <select id="p2p-host-victory-shared">
+                <option value="different" selected>Unterschiedlich (je 3 eigene)</option>
+                <option value="same">Gleich (Wettrennen um dieselben 3)</option>
+              </select>
+            </label>
+          </div>
+          <label class="toggle-row">
+            <span>👁 Gegner-Karten sichtbar</span>
+            <input id="p2p-host-reveal-cards" type="checkbox" />
+          </label>
+
+          <div class="p2p-step">
+            <span class="p2p-step-label">1. Einladungs-Code erstellen und an den Mitspieler senden</span>
+            <button id="btn-p2p-create-offer" class="btn btn-primary btn-sm" type="button">
+              Einladungs-Code erzeugen
+            </button>
+            <textarea id="p2p-offer-out" class="code-box" rows="3" readonly placeholder="Hier erscheint der Einladungs-Code…"></textarea>
+            <div class="p2p-inline-actions">
+              <button id="btn-p2p-copy-offer" class="btn btn-sm" type="button">Code kopieren</button>
+              <button id="btn-p2p-copy-link" class="btn btn-sm" type="button">Link kopieren</button>
+            </div>
+          </div>
+
+          <div class="p2p-step">
+            <label class="field">
+              <span class="p2p-step-label">2. Antwort-Code vom Mitspieler einfügen</span>
+              <textarea id="p2p-answer-in" class="code-box" rows="3" placeholder="Antwort-Code hier einfügen…"></textarea>
+            </label>
+            <button id="btn-p2p-connect" class="btn btn-primary" type="button">Verbinden</button>
+          </div>
+        </div>
+
+        <div id="pane-p2p-join" class="p2p-pane" hidden>
+          <div class="p2p-step">
+            <label class="field">
+              <span class="p2p-step-label">1. Einladungs-Code oder Link vom Host einfügen</span>
+              <textarea id="p2p-offer-in" class="code-box" rows="3" placeholder="Einladungs-Code oder #join=-Link einfügen…"></textarea>
+            </label>
+            <button id="btn-p2p-create-answer" class="btn btn-primary btn-sm" type="button">
+              Antwort-Code erzeugen
+            </button>
+          </div>
+
+          <div class="p2p-step">
+            <label class="field">
+              <span class="p2p-step-label">2. Antwort-Code an den Host zurücksenden</span>
+              <textarea id="p2p-answer-out" class="code-box" rows="3" readonly placeholder="Hier erscheint dein Antwort-Code…"></textarea>
+            </label>
+            <button id="btn-p2p-copy-answer" class="btn btn-sm" type="button">Antwort-Code kopieren</button>
+          </div>
+        </div>
+
+        <div id="p2p-modal-status" class="p2p-status">Bereit für eine direkte WebRTC-Verbindung.</div>
+
+        <div class="modal-actions">
+          <button id="btn-p2p-disconnect" class="btn btn-danger" type="button" hidden>Trennen</button>
+          <button id="btn-p2p-close" class="btn" type="button">Schließen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Deck Picker Modal -->
+    <div id="modal-deck" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="deck-title">
+      <div class="modal modal-deck">
+        <div class="panel-header">
+          <h2 id="deck-title">Spezial-Karten wählen</h2>
+          <span id="deck-progress" class="badge-classic">0 / 4</span>
+        </div>
+        <div class="deck-toolbar">
+          <input id="deck-search" class="deck-search" type="search" placeholder="Karte suchen (z. B. Wilder Westen, Frost, Schild)…" />
+          <div id="deck-filters" class="deck-filters"></div>
+        </div>
+        <div id="deck-grid" class="deck-grid"></div>
+        <div class="modal-actions">
+          <span id="deck-pool-info" style="margin-right:auto;font-size:0.78rem;color:var(--text-muted);align-self:center;">200 Karten verfügbar</span>
+          <button id="btn-deck-cancel" class="btn" type="button">Abbrechen</button>
+          <button id="btn-deck-random" class="btn" type="button">Zufällig füllen</button>
+          <button id="btn-deck-confirm" class="btn btn-primary" type="button" disabled>Bestätigen</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>
