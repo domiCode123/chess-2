@@ -17,7 +17,8 @@ desktop.ini
 *.bak
 *.cache
 
-# Local scratch / env
+# Local scratch / env / build output
+dist/
 .env
 .env.*
 tmp/
