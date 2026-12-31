@@ -2295,9 +2295,58 @@ function registerPWA() {
   });
 
   if ("serviceWorker" in navigator) {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let swReloading = false;
+    let swRegistration = null;
+
+    const checkForSWUpdate = () => {
+      if (swRegistration) {
+        swRegistration.update().catch(() => {});
+      }
+    };
+
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || swReloading) return;
+      if (p2p && p2p.isOpen()) {
+        showToast("Update bereit – wird beim nächsten Start aktiv.");
+        return;
+      }
+      swReloading = true;
+      window.location.reload();
+    });
+
+    window.addEventListener("online", checkForSWUpdate);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        checkForSWUpdate();
+      }
+    });
+
     navigator.serviceWorker
-      .register("./sw.js")
-      .then(() => navigator.serviceWorker.ready)
+      .register("./sw.js", { updateViaCache: "none" })
+      .then((reg) => {
+        swRegistration = reg;
+
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          reg.waiting.postMessage({ type: "SKIP_WAITING" });
+        }
+
+        reg.addEventListener("updatefound", () => {
+          const installing = reg.installing;
+          if (!installing) return;
+          installing.addEventListener("statechange", () => {
+            if (
+              installing.state === "installed" &&
+              navigator.serviceWorker.controller
+            ) {
+              installing.postMessage({ type: "SKIP_WAITING" });
+            }
+          });
+        });
+
+        reg.update().catch(() => {});
+        return navigator.serviceWorker.ready;
+      })
       .then(() => updateOnlineStatus(true))
       .catch(() => updateOnlineStatus(false));
   } else {
