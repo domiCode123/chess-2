@@ -1,4 +1,4 @@
-const CACHE_NAME = "chess2-v13";
+const CACHE_NAME = "chess2-v29";
 
 const ASSETS = [
   "./",
@@ -25,6 +25,7 @@ const ASSETS = [
   "./src/engine/ai-worker.js",
   "./src/ui/pieces.js",
   "./src/ui/board.js",
+  "./src/ui/fx.js",
 ];
 
 self.addEventListener("install", (event) => {

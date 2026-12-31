@@ -12,27 +12,75 @@
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
+    <svg id="piece-gradients" width="0" height="0" style="position:absolute;width:0;height:0;pointer-events:none;" aria-hidden="true">
+      <defs>
+        <linearGradient id="grad-gold" x1="15%" y1="5%" x2="85%" y2="95%">
+          <stop offset="0%" stop-color="#fff3b0"/>
+          <stop offset="28%" stop-color="#e5b94b"/>
+          <stop offset="58%" stop-color="#c59122"/>
+          <stop offset="85%" stop-color="#9a6b12"/>
+          <stop offset="100%" stop-color="#e6c25b"/>
+        </linearGradient>
+        <linearGradient id="grad-obsidian" x1="15%" y1="5%" x2="85%" y2="95%">
+          <stop offset="0%" stop-color="#3f3f46"/>
+          <stop offset="40%" stop-color="#18181b"/>
+          <stop offset="100%" stop-color="#09090b"/>
+        </linearGradient>
+        <linearGradient id="grad-silver" x1="15%" y1="5%" x2="85%" y2="95%">
+          <stop offset="0%" stop-color="#ffffff"/>
+          <stop offset="26%" stop-color="#e2e8f0"/>
+          <stop offset="55%" stop-color="#94a3b8"/>
+          <stop offset="82%" stop-color="#64748b"/>
+          <stop offset="100%" stop-color="#cbd5e1"/>
+        </linearGradient>
+        <linearGradient id="grad-gunmetal" x1="15%" y1="5%" x2="85%" y2="95%">
+          <stop offset="0%" stop-color="#64748b"/>
+          <stop offset="35%" stop-color="#334155"/>
+          <stop offset="75%" stop-color="#1e293b"/>
+          <stop offset="100%" stop-color="#475569"/>
+        </linearGradient>
+        <linearGradient id="grad-diamond" x1="15%" y1="5%" x2="85%" y2="95%">
+          <stop offset="0%" stop-color="#ffffff"/>
+          <stop offset="22%" stop-color="#e0f7ff"/>
+          <stop offset="48%" stop-color="#7dd3fc"/>
+          <stop offset="72%" stop-color="#e0e7ff"/>
+          <stop offset="88%" stop-color="#bae6fd"/>
+          <stop offset="100%" stop-color="#ffffff"/>
+        </linearGradient>
+        <linearGradient id="grad-sapphire" x1="15%" y1="5%" x2="85%" y2="95%">
+          <stop offset="0%" stop-color="#38bdf8"/>
+          <stop offset="30%" stop-color="#1d4ed8"/>
+          <stop offset="70%" stop-color="#0f172a"/>
+          <stop offset="100%" stop-color="#1e3a8a"/>
+        </linearGradient>
+      </defs>
+    </svg>
     <div class="app-shell">
       <header class="topbar">
         <div class="brand">
-          <img src="./icons/icon.svg" alt="Chess 2 Logo" class="brand-icon" />
+          <img src="./icons/icon-192.png" alt="Chess 2 Logo" class="brand-icon" />
           <div class="brand-title">
             <span>Chess 2</span>
             <span class="badge-classic">PWA</span>
           </div>
         </div>
         <div class="topbar-actions">
-          <button id="btn-all-cards" class="btn btn-sm" type="button">🃏 Alle Karten</button>
           <span id="victory-pill" class="status-pill victory" hidden>🏆 Gewinnkarten</span>
           <span id="crazy-pill" class="status-pill crazy" hidden>🌈 Crazy</span>
           <span id="p2p-pill" class="status-pill p2p" hidden>P2P verbunden</span>
           <span id="pwa-status" class="status-pill">PWA wird geladen…</span>
+          <button id="btn-all-cards" class="btn btn-sm" type="button">🃏 Alle Karten</button>
           <button id="btn-install" class="btn btn-primary btn-sm" hidden>Installieren</button>
         </div>
       </header>
 
       <main class="workspace">
-        <aside class="cards-column" aria-label="Karten und Ziele">
+        <div id="cards-overlay-backdrop" class="cards-overlay-backdrop" hidden></div>
+        <aside id="cards-column" class="cards-column" aria-label="Karten und Ziele">
+          <div id="cards-overlay-header" class="cards-overlay-header" hidden>
+            <span class="cards-overlay-title">Deine Karten &amp; Ziele</span>
+            <button id="btn-cards-overlay-close" class="btn btn-sm" type="button">Schließen ✕</button>
+          </div>
           <section id="panel-victory" class="panel panel-victory" aria-label="Alternative Gewinnkarten" hidden>
             <div class="panel-header">
               <h2 class="panel-title">Gewinnkarten</h2>
@@ -102,6 +150,10 @@
             <span id="status-sub" style="font-size:0.8rem;color:var(--text-muted)"></span>
           </div>
 
+          <button id="btn-cards-overlay" class="btn btn-cards-overlay" type="button" hidden>
+            <span id="cards-overlay-label">🃏 Karten öffnen</span>
+          </button>
+
           <div id="p2p-request-bar" class="request-bar" hidden>
             <span id="p2p-request-text"></span>
             <div class="request-actions">
@@ -147,9 +199,18 @@
               <label class="field">
                 <span>Brett-Design</span>
                 <select id="select-theme">
-                  <option value="slate">Slate (Dunkelblau)</option>
-                  <option value="emerald">Emerald (Klassik)</option>
-                  <option value="walnut">Walnut (Holz)</option>
+                  <option value="slate">🌌 Slate (Dunkelblau)</option>
+                  <option value="emerald">🌿 Emerald (Klassik)</option>
+                  <option value="walnut">🪵 Walnut (Holz)</option>
+                  <option value="crazy-neon">🌈 Crazy Neon</option>
+                  <option value="neon-green">💚 Neon Green</option>
+                  <option value="sakura">🌸 Japan Sakura</option>
+                  <option value="all-blank">⬜ All Blank</option>
+                  <option value="transparent">🪟 Transparent (Glas)</option>
+                  <option value="cyberpunk">⚡ Cyberpunk</option>
+                  <option value="obsidian-gold">👑 Obsidian &amp; Gold</option>
+                  <option value="ice-arctic">❄ Arctic Ice</option>
+                  <option value="sunset-vapor">🌅 Sunset Vapor</option>
                 </select>
               </label>
               <label class="field">
@@ -158,6 +219,31 @@
                   <option value="on">An</option>
                   <option value="off">Aus</option>
                 </select>
+              </label>
+            </div>
+            <label class="field">
+              <span>Figuren-Farben</span>
+              <select id="select-piece-style">
+                <option value="classic">♟ Klassisch (Weiß / Schwarz)</option>
+                <option value="ivory">🏛 Elfenbein &amp; Ebenholz</option>
+                <option value="neon">⚡ Neon (Cyan / Pink)</option>
+                <option value="gold">👑 Gold &amp; Obsidian</option>
+                <option value="silver">🥈 Silber &amp; Graphit</option>
+                <option value="diamond">💎 Diamant &amp; Saphir</option>
+                <option value="sakura">🌸 Sakura &amp; Indigo</option>
+                <option value="matrix">💚 Matrix (Grün / Dunkel)</option>
+                <option value="fire-ice">🔥 Feuer &amp; Eis</option>
+                <option value="custom">🎨 Eigene Farben</option>
+              </select>
+            </label>
+            <div class="color-pickers-row">
+              <label class="color-field">
+                <input id="color-piece-w" type="color" value="#f8fafc" aria-label="Farbe für weiße Figuren" />
+                <span>Weiß-Seite</span>
+              </label>
+              <label class="color-field">
+                <input id="color-piece-b" type="color" value="#1e293b" aria-label="Farbe für schwarze Figuren" />
+                <span>Schwarz-Seite</span>
               </label>
             </div>
             <label class="toggle-row">
@@ -438,7 +524,7 @@
       <div class="modal modal-deck">
         <div class="panel-header">
           <h2 id="catalog-title">Alle Karten (Karten-Übersicht)</h2>
-          <span id="catalog-count" class="badge-classic">212 Karten</span>
+          <span id="catalog-count" class="badge-classic">225 Karten</span>
         </div>
         <div class="deck-toolbar">
           <input id="catalog-search" class="deck-search" type="search" placeholder="Karte suchen (z. B. Wilder Westen, Zeitstopp, König des Hügels)…" />
@@ -446,8 +532,23 @@
         </div>
         <div id="catalog-grid" class="deck-grid"></div>
         <div class="modal-actions">
-          <span id="catalog-pool-info" style="margin-right:auto;font-size:0.78rem;color:var(--text-muted);align-self:center;">212 von 212 Karten</span>
+          <span id="catalog-pool-info" style="margin-right:auto;font-size:0.78rem;color:var(--text-muted);align-self:center;">225 von 225 Karten</span>
           <button id="btn-catalog-close" class="btn btn-primary" type="button">Schließen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card Confirm Modal (for non-targeting cards) -->
+    <div id="modal-card-confirm" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="card-confirm-title">
+      <div class="modal">
+        <div class="panel-header">
+          <h2 id="card-confirm-title">Karte wirklich benutzen?</h2>
+          <span id="card-confirm-type" class="badge-classic">Bonus-Karte</span>
+        </div>
+        <p id="card-confirm-desc" style="margin:0;color:var(--text-muted);font-size:0.9rem;line-height:1.45;"></p>
+        <div class="modal-actions">
+          <button id="btn-card-confirm-cancel" class="btn" type="button">Abbrechen</button>
+          <button id="btn-card-confirm-ok" class="btn btn-primary" type="button">Ja, benutzen</button>
         </div>
       </div>
     </div>

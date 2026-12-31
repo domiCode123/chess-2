@@ -3,7 +3,7 @@
  * Every card maps to a concrete, validated handler in src/engine/cards.js.
  */
 
-import { CRAZY_CARDS, EXTRA_REGULAR_CARDS } from "./cards-catalog-extra.js";
+import { CRAZY_CARDS, EXTRA_REGULAR_CARDS, SECRET_CARDS } from "./cards-catalog-extra.js";
 
 export const CARD_DIFFICULTIES = Object.freeze({
   classic: { id: "classic", label: "Klassik (0 Karten)", count: 0 },
@@ -667,4 +667,5 @@ export const CARD_POOL = Object.freeze([
   ...BASE_CARDS,
   ...EXTRA_REGULAR_CARDS,
   ...CRAZY_CARDS,
+  ...SECRET_CARDS,
 ]);

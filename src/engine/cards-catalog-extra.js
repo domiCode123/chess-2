@@ -81,6 +81,75 @@ export const CRAZY_CARDS = Object.freeze([
     "Spiegelt alle Leicht-/Schwerfiguren vertikal über die Brettmitte (Reihe 1↔8).",
     { type: "global_board", op: "dimensions_rift", minMove: 7, noCheck: true }
   ),
+  card(
+    "crazy_nuke", "Atombombe", "☢", "Crazy", "move", "none",
+    "Ab Zug 4, nicht im Schach",
+    "Verwandelt bis zu 3 zufällige Figuren beider Spieler (ohne König) in zufällige andere Figuren.",
+    { type: "global_board", op: "nuke", minMove: 4, noCheck: true }
+  ),
+]);
+
+export const SECRET_CARDS = Object.freeze([
+  card(
+    "secret_eclipse", "Sonnenfinsternis", "🌑", "Secret", "bonus", "none",
+    "Ab Zug 3",
+    "Friert bis zu 2 gegnerische Figuren ein UND schützt bis zu 2 eigene Figuren (2 Züge).",
+    { type: "secret_eclipse", minMove: 3, duration: 4 }
+  ),
+  card(
+    "secret_phantom_queen", "Phantom-Dame", "👻", "Secret", "bonus", "none",
+    "Nicht im Schach",
+    "Deine stärkste Figur (außer König) darf diesen Zug zusätzlich wie Springer & Kamel ziehen.",
+    { type: "secret_phantom", noCheck: true }
+  ),
+  card(
+    "secret_time_warp", "Zeitschleife", "🌀", "Secret", "bonus", "none",
+    "Ab Zug 2, nicht im Schach",
+    "Du bleibst nach deinem nächsten ruhigen Zug dran UND ziehst sofort 1 neue Bonuskarte.",
+    { type: "secret_time_warp", minMove: 2, noCheck: true }
+  ),
+  card(
+    "secret_golden_pawn", "Goldener Bauer", "✨", "Secret", "move", "single_square",
+    "Eigener Bauer auf dem Brett",
+    "Verwandelt 1 eigenen Bauern sofort in eine geschützte Dame (1 Zug Schild).",
+    { type: "secret_golden_pawn" }
+  ),
+  card(
+    "secret_mirror_realm", "Spiegelwelt", "🪞", "Secret", "move", "none",
+    "Ab Zug 3, nicht im Schach",
+    "Spiegelt ALLE Figuren (außer Königen) horizontal über die Brettmitte (a↔h).",
+    { type: "secret_mirror_all", minMove: 3, noCheck: true }
+  ),
+  card(
+    "secret_midas_touch", "Midas-Berührung", "👑", "Secret", "move", "single_square",
+    "Ab Zug 5, gegn. Turm/Läufer",
+    "Verwandelt einen gegnerischen Turm oder Läufer sofort in einen Bauern.",
+    { type: "secret_midas", minMove: 5 }
+  ),
+  card(
+    "secret_shadow_clone", "Schattenklon", "👥", "Secret", "move", "single_square",
+    "Ab Zug 4, eigener Springer/Läufer",
+    "Klont 1 eigenen Springer oder Läufer auf das nächste freie Nachbarfeld.",
+    { type: "secret_clone", minMove: 4 }
+  ),
+  card(
+    "secret_void_wall", "Leeren-Mauer", "🕳", "Secret", "bonus", "none",
+    "Ab Zug 3",
+    "Errichtet automatisch bis zu 4 Barrieren auf freien Feldern der Reihen 4 & 5 (1 Zug).",
+    { type: "secret_void_wall", minMove: 3, duration: 2 }
+  ),
+  card(
+    "secret_royal_swap_kings", "Blitz-Rochade", "⚡", "Secret", "move", "single_square",
+    "Nicht im Schach, eigener Turm",
+    "Tauscht deinen König sofort mit einem beliebigen eigenen Turm (sofern sicher).",
+    { type: "secret_hyper_castle", noCheck: true }
+  ),
+  card(
+    "secret_jackpot", "Jackpot", "🎰", "Secret", "bonus", "none",
+    "Ab Zug 2",
+    "Zieht 2 Bonuskarten + 1 Crazy-Karte UND du darfst sofort noch eine Karte spielen.",
+    { type: "secret_jackpot", minMove: 2 }
+  ),
 ]);
 
 export const EXTRA_REGULAR_CARDS = Object.freeze([
@@ -98,6 +167,9 @@ export const EXTRA_REGULAR_CARDS = Object.freeze([
   card("chaos_knights_2", "Rodeo", "🐎", "Chaos", "move", "none", "Ab Zug 5, Springer auf Brett", "ALLE Springer kehren auf ihre Startfelder zurück (oder daneben).", { type: "global_home", pieceType: "n", minMove: 5 }),
   card("chaos_rooks_2", "Burgen-Ruf", "🏯", "Chaos", "move", "none", "Ab Zug 6, Turm auf Brett", "ALLE Türme kehren auf ihre Startecken zurück (oder daneben).", { type: "global_home", pieceType: "r", minMove: 6 }),
   card("chaos_bishops_2", "Pilgerzug", "🕊", "Chaos", "move", "none", "Ab Zug 6, Läufer auf Brett", "ALLE Läufer kehren auf ihre Startfelder zurück (oder daneben).", { type: "global_home", pieceType: "b", minMove: 6 }),
+  card("waddles_penguin", "Waddles der Pinguin", "🐧", "Chaos", "bonus", "single_square", "Ab Zug 3", "Friert 1 gegnerische Figur (kein König) 1 Zug lang ein und lässt sie 1 Feld übers Eis rutschen (falls frei).", { type: "waddles", minMove: 3, duration: 2 }),
+  card("coin_flip", "Coin Flip", "🪙", "Chaos", "bonus", "none", "Ab Zug 3", "50/50 Münzwurf: Kopf = du ziehst 2 Bonuskarten, Zahl = der Gegner zieht 1 Bonuskarte.", { type: "coin_flip", minMove: 3 }),
+  card("french_revolution", "Französische Revolution", "🇫🇷", "Chaos", "move", "none", "Ab Zug 5, nicht im Schach", "Stürzt alle ungeschützten Damen beider Seiten zu Bauern (auf Grundreihe zu Springern) und lässt alle freien eigenen Bauern 1 Feld vorrücken.", { type: "french_revolution", minMove: 5, noCheck: true }),
 
   // =========================================================================
   // SCHUTZ +11

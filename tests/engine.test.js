@@ -364,15 +364,140 @@ const tests = [
     },
   },
   {
-    name: "200 Bonuskarten: Exakte Anzahl, 12 Crazy-Karten, eindeutige IDs & Namen",
+    name: "214 Bonuskarten: 191 Regulär, 13 Crazy, 10 Secret, eindeutige IDs & Namen",
     fn() {
-      assertEq(CARD_POOL.length, 200, "CARD_POOL muss exakt 200 Karten enthalten");
+      assertEq(CARD_POOL.length, 214, "CARD_POOL muss exakt 214 Karten enthalten");
       const ids = new Set(CARD_POOL.map((c) => c.id));
       const names = new Set(CARD_POOL.map((c) => c.name));
-      assertEq(ids.size, 200, "Alle 200 Karten-IDs müssen eindeutig sein");
-      assertEq(names.size, 200, "Alle 200 Kartennamen müssen eindeutig sein");
-      const crazy = CARD_POOL.filter((c) => c.category === "Crazy");
-      assertEq(crazy.length, 12, "Es muss exakt 12 Crazy-Karten geben");
+      assertEq(ids.size, 214, "Alle 214 Karten-IDs müssen eindeutig sein");
+      assertEq(names.size, 214, "Alle 214 Kartennamen müssen eindeutig sein");
+      assertEq(CARD_POOL.filter((c) => c.category === "Crazy").length, 13, "13 Crazy-Karten");
+      assertEq(CARD_POOL.filter((c) => c.category === "Secret").length, 10, "10 Secret-Karten");
+    },
+  },
+  {
+    name: "Waddles der Pinguin & Coin Flip (deterministischer Münzwurf)",
+    fn() {
+      const reg = createDefaultToolRegistry();
+      registerCardHooks(reg);
+
+      // Waddles freezes & slides enemy knight on d5 back to d6
+      let s1 = loadFEN("4k3/8/8/3n4/8/8/8/4K3 w - - 0 4");
+      s1 = assignDecks(s1, ["waddles_penguin"], []);
+      s1 = playCard(s1, "w", "waddles_penguin", { sq: algToSq("d5") }, reg);
+      assertEq(s1.board[algToSq("d5")], null, "Springer von d5 weggerutscht");
+      assertEq(s1.board[algToSq("d6")]?.type, "n", "Springer auf d6 gelandet");
+      assert(s1.board[algToSq("d6")]?.meta?.frozenUntilPly > s1.ply, "Springer eingefroren");
+
+      // Coin Flip: Heads -> White draws 2
+      let s2 = loadFEN("4k3/8/8/8/8/8/8/4K3 w - - 0 4");
+      s2 = assignDecks(s2, ["coin_flip"], []);
+      s2 = playCard(s2, "w", "coin_flip", { coinResult: { heads: true, drawn: ["shield", "wall"] } }, reg);
+      assertEq(s2.tools.w.length, 3, "Kopf: Weiß zieht 2 Karten");
+
+      // Coin Flip: Tails -> Black draws 1
+      let s3 = loadFEN("4k3/8/8/8/8/8/8/4K3 w - - 0 4");
+      s3 = assignDecks(s3, ["coin_flip"], []);
+      s3 = playCard(s3, "w", "coin_flip", { coinResult: { heads: false, drawn: ["freeze"] } }, reg);
+      assertEq(s3.tools.b.length, 1, "Zahl: Schwarz zieht 1 Karte");
+    },
+  },
+  {
+    name: "Französische Revolution: stürzt ungeschützte Damen & rückt Bauern vor",
+    fn() {
+      const reg = createDefaultToolRegistry();
+      registerCardHooks(reg);
+
+      // d5 = White queen (unshielded -> pawn), d8 = Black queen (back rank -> knight),
+      // h4 = White queen (shielded -> stays queen), a2 = White pawn (advances to a3)
+      let s = loadFEN("3qk3/8/8/3Q4/7Q/8/P7/4K3 w - - 0 6");
+      s.board[algToSq("h4")].meta.shieldUntilPly = s.ply + 4;
+      s = assignDecks(s, ["french_revolution"], []);
+      const after = playCard(s, "w", "french_revolution", {}, reg);
+
+      assertEq(after.board[algToSq("d5")]?.type, "p", "Ungeschützte Dame auf d5 wird Bauer");
+      assertEq(after.board[algToSq("d8")]?.type, "n", "Dame auf Grundreihe d8 wird Springer");
+      assertEq(after.board[algToSq("h4")]?.type, "q", "Geschützte Dame auf h4 bleibt Dame");
+      assertEq(after.board[algToSq("a2")], null, "Bauer hat a2 verlassen");
+      assertEq(after.board[algToSq("a3")]?.type, "p", "Bauer ist nach a3 vorgerückt");
+      assertEq(after.turn, "b", "Zug wechselt zu Schwarz");
+    },
+  },
+  {
+    name: "Secret-Karten: Drop-Chance (0% / 100% / aus) & Effekte",
+    fn() {
+      const reg = createDefaultToolRegistry();
+      registerCardHooks(reg);
+
+      const noSecret = dealDeckForConfig("normal", false, { allowSecret: false, secretChance: 1 });
+      assert(
+        noSecret.every((id) => CARD_POOL.find((c) => c.id === id)?.category !== "Secret"),
+        "Manuelle Wahl enthält niemals Secret-Karten"
+      );
+      const zeroChance = dealDeckForConfig("normal", false, { allowSecret: true, secretChance: 0 });
+      assert(
+        zeroChance.every((id) => CARD_POOL.find((c) => c.id === id)?.category !== "Secret"),
+        "Chance 0 liefert keine Secret-Karte"
+      );
+      const fullChance = dealDeckForConfig("normal", false, { allowSecret: true, secretChance: 1 });
+      assertEq(
+        fullChance.filter((id) => CARD_POOL.find((c) => c.id === id)?.category === "Secret").length,
+        1,
+        "Chance 1 liefert exakt 1 Secret-Karte"
+      );
+
+      // Goldener Bauer
+      let s1 = loadFEN("4k3/8/8/8/8/8/P7/4K3 w - - 0 1");
+      s1 = assignDecks(s1, ["secret_golden_pawn"], []);
+      s1 = playCard(s1, "w", "secret_golden_pawn", { sq: algToSq("a2") }, reg);
+      assertEq(s1.board[algToSq("a2")]?.type, "q", "Goldener Bauer wird zur Dame");
+      assert(s1.board[algToSq("a2")]?.meta?.shieldUntilPly > s1.ply - 1, "Hat Schild");
+
+      // Midas-Berührung
+      let s2 = loadFEN("4k3/8/8/3r4/8/8/8/4K3 w - - 0 6");
+      s2 = assignDecks(s2, ["secret_midas_touch"], []);
+      s2 = playCard(s2, "w", "secret_midas_touch", { sq: algToSq("d5") }, reg);
+      assertEq(s2.board[algToSq("d5")]?.type, "p", "Midas verwandelt Turm in Bauer");
+
+      // Jackpot
+      let s3 = loadFEN("4k3/8/8/8/8/8/8/4K3 w - - 0 4");
+      s3 = assignDecks(s3, ["secret_jackpot"], []);
+      s3 = playCard(s3, "w", "secret_jackpot", {}, reg);
+      assertEq(s3.tools.w.length, 4, "Jackpot zieht 3 neue Karten");
+      assertEq(s3.cardUsedThisTurn, false, "Jackpot erlaubt sofort noch eine Karte");
+    },
+  },
+  {
+    name: "Atombombe (crazy_nuke): verwandelt bis zu 3 Figuren beider Seiten (ohne König) & P2P-Replay",
+    fn() {
+      const reg = createDefaultToolRegistry();
+      registerCardHooks(reg);
+
+      let s = loadFEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 4");
+      s = assignDecks(s, ["crazy_nuke"], []);
+      const after = playCard(s, "w", "crazy_nuke", {}, reg);
+      assertEq(after.turn, "b", "Atombombe beendet den Zug");
+
+      const muts = after.lastMove?.mutations || [];
+      assert(muts.length >= 3 && muts.length <= 6, `Erwartet 3..6 Mutationen, erhalten ${muts.length}`);
+
+      // Verify both kings still exist and no pawn on rank 1 or 8
+      assert(after.board.some((p) => p?.type === "k" && p?.color === "w"), "Weißer König lebt");
+      assert(after.board.some((p) => p?.type === "k" && p?.color === "b"), "Schwarzer König lebt");
+      for (let c = 0; c < 8; c++) {
+        assert(after.board[c]?.type !== "p", "Kein Bauer auf Reihe 8");
+        assert(after.board[56 + c]?.type !== "p", "Kein Bauer auf Reihe 1");
+      }
+
+      // Deterministic P2P replay
+      const replay = playCard(s, "w", "crazy_nuke", { mutations: muts }, reg);
+      for (const m of muts) {
+        assertEq(
+          replay.board[m.sq]?.type,
+          after.board[m.sq]?.type,
+          `Deterministischer P2P-Replay auf Feld ${m.sq}`
+        );
+      }
     },
   },
   {

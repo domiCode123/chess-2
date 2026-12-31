@@ -20,6 +20,12 @@
   --sq-selected: rgba(56, 189, 248, 0.55);
   --sq-last: rgba(250, 204, 21, 0.36);
   --sq-check: radial-gradient(circle, rgba(239, 68, 68, 0.92) 0%, rgba(239, 68, 68, 0.4) 55%, transparent 78%);
+  --piece-w-fill: #f8fafc;
+  --piece-w-stroke: #0f172a;
+  --piece-w-detail: #334155;
+  --piece-b-fill: #1e293b;
+  --piece-b-stroke: #0b1120;
+  --piece-b-detail: #e2e8f0;
   --radius: 14px;
   --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
 }
@@ -38,6 +44,158 @@
   --sq-coord-light: #8c6239;
   --sq-coord-dark: #f0d9b5;
   --sq-last: rgba(205, 210, 106, 0.52);
+}
+
+[data-theme="crazy-neon"] {
+  --sq-light: #1e1240;
+  --sq-dark: #09061a;
+  --sq-coord-light: #f472b6;
+  --sq-coord-dark: #38bdf8;
+  --sq-selected: rgba(236, 72, 153, 0.55);
+  --sq-last: rgba(168, 85, 247, 0.42);
+}
+
+[data-theme="crazy-neon"] .board-frame {
+  border: 2px solid transparent;
+  background:
+    linear-gradient(#09061a, #09061a) padding-box,
+    linear-gradient(135deg, #f43f5e, #f59e0b, #22c55e, #38bdf8, #a855f7, #ec4899) border-box;
+  box-shadow: 0 0 28px rgba(168, 85, 247, 0.45), 0 0 12px rgba(56, 189, 248, 0.35);
+}
+
+[data-theme="crazy-neon"] .square {
+  box-shadow: inset 0 0 0 0.5px rgba(56, 189, 248, 0.22);
+}
+
+[data-theme="neon-green"] {
+  --sq-light: #0d2b1d;
+  --sq-dark: #04120c;
+  --sq-coord-light: #4ade80;
+  --sq-coord-dark: #22c55e;
+  --sq-selected: rgba(34, 197, 94, 0.52);
+  --sq-last: rgba(74, 222, 128, 0.32);
+}
+
+[data-theme="neon-green"] .board-frame {
+  border: 2px solid rgba(34, 197, 94, 0.8);
+  box-shadow: 0 0 26px rgba(34, 197, 94, 0.42), inset 0 0 16px rgba(34, 197, 94, 0.2);
+}
+
+[data-theme="neon-green"] .square {
+  box-shadow: inset 0 0 0 0.5px rgba(74, 222, 128, 0.22);
+}
+
+[data-theme="sakura"] {
+  --sq-light: #fff1f5;
+  --sq-dark: #f472b6;
+  --sq-coord-light: #be185d;
+  --sq-coord-dark: #fff1f5;
+  --sq-selected: rgba(244, 114, 182, 0.6);
+  --sq-last: rgba(251, 207, 232, 0.68);
+}
+
+[data-theme="sakura"] .board-frame {
+  border: 2px solid rgba(244, 114, 182, 0.65);
+  box-shadow: 0 0 28px rgba(244, 114, 182, 0.32);
+}
+
+[data-theme="all-blank"] {
+  --sq-light: #1e293b;
+  --sq-dark: #1e293b;
+  --sq-coord-light: #64748b;
+  --sq-coord-dark: #64748b;
+  --sq-selected: rgba(56, 189, 248, 0.45);
+  --sq-last: rgba(250, 204, 21, 0.25);
+}
+
+[data-theme="all-blank"] .square {
+  box-shadow: inset 0 0 0 0.5px rgba(148, 163, 184, 0.14);
+}
+
+[data-theme="transparent"] {
+  --sq-light: rgba(255, 255, 255, 0.08);
+  --sq-dark: rgba(2, 6, 23, 0.22);
+  --sq-coord-light: #cbd5e1;
+  --sq-coord-dark: #94a3b8;
+  --sq-selected: rgba(56, 189, 248, 0.42);
+  --sq-last: rgba(250, 204, 21, 0.28);
+}
+
+[data-theme="transparent"] .board-frame {
+  background: transparent;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme="transparent"] .square {
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="cyberpunk"] {
+  --sq-light: #2b1a4d;
+  --sq-dark: #111827;
+  --sq-coord-light: #facc15;
+  --sq-coord-dark: #22d3ee;
+  --sq-selected: rgba(250, 204, 21, 0.55);
+  --sq-last: rgba(34, 211, 238, 0.36);
+}
+
+[data-theme="cyberpunk"] .board-frame {
+  border: 2px solid #facc15;
+  box-shadow: 0 0 24px rgba(250, 204, 21, 0.28), 0 0 14px rgba(34, 211, 238, 0.35);
+}
+
+[data-theme="obsidian-gold"] {
+  --sq-light: #3b3528;
+  --sq-dark: #141210;
+  --sq-coord-light: #d4a22a;
+  --sq-coord-dark: #b47d19;
+  --sq-selected: rgba(212, 162, 42, 0.44);
+  --sq-last: rgba(180, 125, 25, 0.34);
+}
+
+[data-theme="obsidian-gold"] .board-frame {
+  border: 2px solid rgba(212, 162, 42, 0.7);
+  box-shadow: 0 0 24px rgba(180, 125, 25, 0.3);
+}
+
+[data-theme="ice-arctic"] {
+  --sq-light: #e0f2fe;
+  --sq-dark: #38bdf8;
+  --sq-coord-light: #0369a1;
+  --sq-coord-dark: #f0f9ff;
+  --sq-selected: rgba(14, 165, 233, 0.58);
+  --sq-last: rgba(186, 230, 253, 0.7);
+}
+
+[data-theme="ice-arctic"] .board-frame {
+  border: 2px solid rgba(125, 211, 252, 0.75);
+  box-shadow: 0 0 26px rgba(56, 189, 248, 0.32);
+}
+
+[data-theme="sunset-vapor"] {
+  --sq-light: #fed7aa;
+  --sq-dark: #c026d3;
+  --sq-coord-light: #9d174d;
+  --sq-coord-dark: #ffedd5;
+  --sq-selected: rgba(251, 146, 60, 0.58);
+  --sq-last: rgba(244, 114, 182, 0.48);
+}
+
+[data-theme="sunset-vapor"] .board-frame {
+  border: 2px solid rgba(251, 146, 60, 0.65);
+  box-shadow: 0 0 26px rgba(192, 38, 211, 0.32);
+}
+
+/* Crisp rim visibility for black pieces on dark/neon/blank/transparent boards */
+[data-theme="crazy-neon"] .piece-b,
+[data-theme="neon-green"] .piece-b,
+[data-theme="all-blank"] .piece-b,
+[data-theme="transparent"] .piece-b,
+[data-theme="cyberpunk"] .piece-b,
+[data-theme="obsidian-gold"] .piece-b {
+  filter: drop-shadow(0 0 2px rgba(226, 232, 240, 0.75)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.65));
 }
 
 *,
@@ -362,6 +520,45 @@ textarea {
   color: #fff;
 }
 
+.filter-chip.chip-secret {
+  color: #e9d5ff;
+  border-color: rgba(168, 85, 247, 0.6);
+  background: linear-gradient(120deg, rgba(88, 28, 135, 0.55), rgba(15, 23, 42, 0.9));
+}
+
+.filter-chip.chip-secret.active {
+  border-color: #d8b4fe;
+  color: #fff;
+  box-shadow: 0 0 12px rgba(168, 85, 247, 0.45);
+}
+
+.deck-card.card-secret.secret-hidden {
+  border: 1.5px dashed rgba(168, 85, 247, 0.6);
+  background: linear-gradient(155deg, rgba(30, 12, 48, 0.9), rgba(10, 14, 28, 0.96));
+}
+
+.deck-card.card-secret.secret-hidden .deck-card-head {
+  color: #d8b4fe;
+  letter-spacing: 0.08em;
+}
+
+.deck-card.card-secret.secret-hidden .deck-card-cond {
+  color: #a855f7;
+}
+
+.deck-card.card-secret.secret-revealed,
+.card-btn.card-secret,
+.opp-card-pill.card-secret {
+  border: 1.5px solid #c084fc;
+  background: linear-gradient(145deg, rgba(88, 28, 135, 0.42), rgba(15, 23, 42, 0.94));
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.35), inset 0 0 8px rgba(250, 204, 21, 0.14);
+}
+
+.deck-card.card-secret.secret-revealed .deck-card-cond,
+.card-btn.card-secret.ready .card-status-tag {
+  color: #fde047;
+}
+
 .deck-card.card-victory {
   border-color: rgba(250, 204, 21, 0.5);
   background: linear-gradient(155deg, rgba(38, 32, 16, 0.92), rgba(24, 24, 32, 0.95));
@@ -439,6 +636,67 @@ textarea {
   grid-column: 1 / -1;
 }
 
+.btn-cards-overlay {
+  width: 100%;
+  min-height: 44px;
+  background: rgba(30, 41, 59, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.btn-cards-overlay.has-ready {
+  border-color: rgba(56, 189, 248, 0.85);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(99, 102, 241, 0.22));
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+}
+
+.cards-overlay-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(6px);
+  z-index: 950;
+}
+
+.cards-overlay-header {
+  position: sticky;
+  top: -14px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 2px 10px;
+  margin-bottom: 2px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.cards-overlay-title {
+  font-weight: 800;
+  font-size: 0.96rem;
+}
+
+.cards-column.as-overlay {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: min(96vw, 560px);
+  max-height: 82dvh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+  z-index: 960;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: 18px 18px 0 0;
+  padding: 14px 14px max(18px, env(safe-area-inset-bottom));
+  box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.6);
+}
+
 /* Player Bars */
 .player-bar {
   display: flex;
@@ -473,11 +731,40 @@ textarea {
 }
 
 .color-dot.w {
-  background: #f8fafc;
+  background: var(--piece-w-dot, var(--piece-w-fill, #f8fafc));
 }
 
 .color-dot.b {
-  background: #1e293b;
+  background: var(--piece-b-dot, var(--piece-b-fill, #1e293b));
+}
+
+.color-pickers-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.color-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.color-field input[type="color"] {
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
 }
 
 .player-name {
@@ -636,6 +923,30 @@ textarea {
   height: 100%;
   display: block;
   filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.28));
+}
+
+[data-piece-style="gold"] .piece-w {
+  filter: drop-shadow(0 0 2px rgba(255, 243, 176, 0.5)) drop-shadow(0 2px 3px rgba(66, 32, 6, 0.65));
+}
+
+[data-piece-style="gold"] .piece-b {
+  filter: drop-shadow(0 0 2px rgba(212, 162, 42, 0.45)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.78));
+}
+
+[data-piece-style="silver"] .piece-w {
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.55)) drop-shadow(0 2px 3px rgba(15, 23, 42, 0.55));
+}
+
+[data-piece-style="silver"] .piece-b {
+  filter: drop-shadow(0 0 2px rgba(203, 213, 225, 0.45)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.68));
+}
+
+[data-piece-style="diamond"] .piece-w {
+  filter: drop-shadow(0 0 3px rgba(186, 230, 253, 0.85)) drop-shadow(0 2px 4px rgba(3, 105, 161, 0.5));
+}
+
+[data-piece-style="diamond"] .piece-b {
+  filter: drop-shadow(0 0 3px rgba(56, 189, 248, 0.6)) drop-shadow(0 2px 4px rgba(2, 6, 23, 0.75));
 }
 
 .square.dragging-source .piece-wrap {
@@ -1459,8 +1770,442 @@ textarea {
   transform: translateX(-50%) translateY(0);
 }
 
+/* =========================================================================
+   Card Animations (Crazy & Secret cards — 60 FPS GPU transforms/opacity)
+   ========================================================================= */
+.flag-icon {
+  display: inline-block;
+  width: 1.25em;
+  height: 0.85em;
+  vertical-align: -0.1em;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+  flex-shrink: 0;
+}
+
+.fx-revolution-emblem .flag-icon {
+  width: 1.35em;
+  height: 0.92em;
+  vertical-align: -0.12em;
+  margin-right: 0.14em;
+}
+
+.fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fx-banner {
+  position: relative;
+  z-index: 4;
+  padding: 10px 22px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: clamp(0.95rem, 3vw, 1.3rem);
+  color: #fff;
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  animation: fxBannerPop 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fx-banner-crazy {
+  background: linear-gradient(120deg, #f43f5e, #f59e0b, #22c55e, #38bdf8, #a855f7, #f43f5e);
+  background-size: 300% 300%;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+}
+
+.fx-banner-secret {
+  background: linear-gradient(135deg, #581c87, #1e1b4b, #9333ea);
+  border: 2px solid #fde047;
+  box-shadow: 0 0 28px rgba(168, 85, 247, 0.7), 0 12px 32px rgba(0, 0, 0, 0.6);
+}
+
+.fx-banner-normal {
+  padding: 7px 16px;
+  font-size: clamp(0.82rem, 2.2vw, 1.05rem);
+  background: rgba(15, 23, 42, 0.9);
+  border: 2px solid rgba(148, 163, 184, 0.65);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
+  animation-duration: 0.92s;
+}
+
+.fx-banner-cat-chaos {
+  border-color: #fb923c;
+  background: linear-gradient(135deg, rgba(124, 45, 18, 0.92), rgba(30, 41, 59, 0.92));
+}
+
+.fx-banner-cat-schutz {
+  border-color: #4ade80;
+  background: linear-gradient(135deg, rgba(20, 83, 45, 0.92), rgba(15, 23, 42, 0.92));
+}
+
+.fx-banner-cat-kontrolle {
+  border-color: #38bdf8;
+  background: linear-gradient(135deg, rgba(12, 74, 110, 0.92), rgba(15, 23, 42, 0.92));
+}
+
+.fx-banner-cat-barriere {
+  border-color: #94a3b8;
+  background: linear-gradient(135deg, rgba(51, 65, 85, 0.94), rgba(15, 23, 42, 0.94));
+}
+
+.fx-banner-cat-mobilitaet {
+  border-color: #22d3ee;
+  background: linear-gradient(135deg, rgba(22, 78, 99, 0.92), rgba(15, 23, 42, 0.92));
+}
+
+.fx-banner-cat-position {
+  border-color: #c084fc;
+  background: linear-gradient(135deg, rgba(88, 28, 135, 0.9), rgba(15, 23, 42, 0.92));
+}
+
+.fx-banner-cat-upgrade {
+  border-color: #facc15;
+  background: linear-gradient(135deg, rgba(113, 63, 18, 0.92), rgba(15, 23, 42, 0.92));
+}
+
+.fx-banner-cat-tempo {
+  border-color: #34d399;
+  background: linear-gradient(135deg, rgba(6, 78, 59, 0.92), rgba(15, 23, 42, 0.92));
+}
+
+.fx-banner-revolution {
+  border-color: #f8fafc;
+  background: linear-gradient(110deg, rgba(29, 78, 216, 0.94) 0%, rgba(15, 23, 42, 0.92) 48%, rgba(220, 38, 38, 0.94) 100%);
+  box-shadow: 0 0 24px rgba(59, 130, 246, 0.55), 0 0 24px rgba(239, 68, 68, 0.5), 0 8px 22px rgba(0, 0, 0, 0.55);
+}
+
+.fx-effect {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.fx-nuke {
+  background: radial-gradient(circle at center, rgba(254, 240, 138, 0.92) 0%, rgba(249, 115, 22, 0.75) 28%, rgba(239, 68, 68, 0.35) 58%, transparent 78%);
+  animation: fxShockwave 1.1s ease-out forwards;
+}
+
+.fx-solar {
+  background: radial-gradient(circle at center, rgba(255, 251, 235, 0.92) 0%, rgba(251, 191, 36, 0.7) 35%, rgba(249, 115, 22, 0.28) 64%, transparent 82%);
+  animation: fxShockwave 1.05s ease-out forwards;
+}
+
+.fx-freeze {
+  background: radial-gradient(circle at center, rgba(186, 230, 253, 0.65) 0%, rgba(56, 189, 248, 0.45) 45%, rgba(14, 165, 233, 0.12) 78%, transparent 100%);
+  animation: fxPulseFull 1.15s ease-out forwards;
+}
+
+.fx-shield {
+  background: radial-gradient(circle at center, rgba(74, 222, 128, 0.2) 0%, rgba(34, 197, 94, 0.55) 52%, transparent 76%);
+  animation: fxShockwave 1.05s ease-out forwards;
+}
+
+.fx-rainbow {
+  background: conic-gradient(from 0deg, rgba(244, 63, 94, 0.55), rgba(245, 158, 11, 0.55), rgba(34, 197, 94, 0.55), rgba(56, 189, 248, 0.55), rgba(168, 85, 247, 0.55), rgba(244, 63, 94, 0.55));
+  animation: fxSpinFade 1.15s ease-out forwards;
+}
+
+.fx-vortex {
+  background: conic-gradient(from 0deg, rgba(168, 85, 247, 0.65), rgba(56, 189, 248, 0.35), rgba(15, 23, 42, 0.2), rgba(192, 132, 252, 0.65));
+  animation: fxSpinFade 1.15s ease-out forwards;
+}
+
+.fx-eclipse {
+  background: radial-gradient(circle at center, rgba(2, 6, 23, 0.88) 0%, rgba(88, 28, 135, 0.72) 40%, rgba(250, 204, 21, 0.35) 56%, transparent 78%);
+  animation: fxPulseFull 1.2s ease-out forwards;
+}
+
+.fx-mirror {
+  background: linear-gradient(90deg, transparent 0%, rgba(226, 232, 240, 0.8) 50%, transparent 100%);
+  animation: fxSweep 0.95s ease-in-out forwards;
+}
+
+.fx-speed {
+  background: linear-gradient(125deg, transparent 20%, rgba(56, 189, 248, 0.55) 48%, rgba(250, 204, 21, 0.45) 54%, transparent 78%);
+  animation: fxSweep 0.85s ease-out forwards;
+}
+
+.fx-wall {
+  background: radial-gradient(circle at center, rgba(148, 163, 184, 0.55) 0%, rgba(51, 65, 85, 0.45) 55%, transparent 80%);
+  animation: fxPulseFull 1.0s ease-out forwards;
+}
+
+.fx-meteor {
+  background: linear-gradient(135deg, transparent 15%, rgba(251, 146, 60, 0.75) 48%, rgba(254, 240, 138, 0.95) 52%, transparent 65%);
+  animation: fxSweep 0.75s ease-in forwards;
+}
+
+.fx-pillar-gold,
+.fx-pillar-fire,
+.fx-convert {
+  background: radial-gradient(circle at center, rgba(253, 224, 71, 0.55) 0%, rgba(245, 158, 11, 0.35) 48%, transparent 76%);
+  animation: fxPulseFull 1.0s ease-out forwards;
+}
+
+.fx-pillar-fire {
+  background: radial-gradient(circle at center, rgba(254, 215, 170, 0.72) 0%, rgba(249, 115, 22, 0.55) 42%, transparent 78%);
+}
+
+.fx-coin {
+  background: radial-gradient(circle at center, rgba(253, 224, 71, 0.45) 0%, rgba(245, 158, 11, 0.2) 45%, transparent 76%);
+  animation: fxPulseFull 1.15s ease-out forwards;
+}
+
+.fx-coin-disc {
+  position: absolute;
+  top: 28%;
+  left: 50%;
+  z-index: 5;
+  font-size: clamp(2.4rem, 7vw, 4rem);
+  filter: drop-shadow(0 8px 18px rgba(250, 204, 21, 0.65));
+  transform-style: preserve-3d;
+  animation: fxCoinFlip 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fx-penguin {
+  background: linear-gradient(90deg, transparent 0%, rgba(186, 230, 253, 0.55) 42%, rgba(56, 189, 248, 0.4) 58%, transparent 100%);
+  animation: fxSweep 0.95s ease-out forwards;
+}
+
+.fx-penguin-glide {
+  position: absolute;
+  top: 52%;
+  left: 0;
+  z-index: 5;
+  font-size: clamp(2.2rem, 6vw, 3.6rem);
+  filter: drop-shadow(0 6px 14px rgba(56, 189, 248, 0.75));
+  animation: fxPenguinGlide 0.95s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
+}
+
+.fx-stampede {
+  background: linear-gradient(95deg, transparent 10%, rgba(217, 119, 6, 0.55) 45%, rgba(253, 224, 71, 0.45) 55%, transparent 88%);
+  animation: fxSweep 0.9s ease-out forwards;
+}
+
+.fx-revolution {
+  background: linear-gradient(115deg, transparent 8%, rgba(29, 78, 216, 0.7) 32%, rgba(248, 250, 252, 0.72) 50%, rgba(220, 38, 38, 0.72) 68%, transparent 92%);
+  animation: fxSweep 1.05s ease-out forwards;
+}
+
+.fx-revolution-emblem {
+  position: absolute;
+  top: 26%;
+  left: 50%;
+  z-index: 5;
+  font-size: clamp(2.4rem, 7vw, 4rem);
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.65));
+  animation: fxRevolutionDrop 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fx-quake {
+  background: radial-gradient(circle at center, rgba(245, 158, 11, 0.65) 0%, rgba(180, 83, 9, 0.5) 38%, rgba(120, 53, 15, 0.25) 62%, transparent 80%);
+  animation: fxShockwave 0.95s ease-out forwards;
+}
+
+.fx-wind-left {
+  background: linear-gradient(270deg, transparent 12%, rgba(186, 230, 253, 0.6) 46%, rgba(56, 189, 248, 0.35) 58%, transparent 86%);
+  animation: fxSweepLeft 0.85s ease-out forwards;
+}
+
+.fx-wind-right {
+  background: linear-gradient(90deg, transparent 12%, rgba(186, 230, 253, 0.6) 46%, rgba(56, 189, 248, 0.35) 58%, transparent 86%);
+  animation: fxSweep 0.85s ease-out forwards;
+}
+
+.fx-shatter {
+  background: radial-gradient(circle at center, rgba(255, 255, 255, 0.75) 0%, rgba(239, 68, 68, 0.45) 40%, transparent 72%);
+  animation: fxPulseFull 0.8s ease-out forwards;
+}
+
+.fx-time {
+  background: radial-gradient(circle at center, rgba(52, 211, 153, 0.52) 0%, rgba(250, 204, 21, 0.28) 46%, transparent 78%);
+  animation: fxPulseFull 0.9s ease-out forwards;
+}
+
+.fx-upgrade {
+  background: radial-gradient(circle at center, rgba(254, 240, 138, 0.68) 0%, rgba(250, 204, 21, 0.36) 45%, transparent 76%);
+  animation: fxPulseFull 0.92s ease-out forwards;
+}
+
+.fx-strike {
+  background: radial-gradient(circle at center, rgba(254, 202, 202, 0.65) 0%, rgba(239, 68, 68, 0.52) 38%, rgba(127, 29, 29, 0.22) 64%, transparent 80%);
+  animation: fxShockwave 0.85s ease-out forwards;
+}
+
+.fx-teleport {
+  background: conic-gradient(from 0deg, rgba(192, 132, 252, 0.52), rgba(56, 189, 248, 0.42), rgba(15, 23, 42, 0.08), rgba(192, 132, 252, 0.52));
+  animation: fxSpinFade 0.9s ease-out forwards;
+}
+
+.fx-chaos {
+  background: conic-gradient(from 0deg, rgba(251, 146, 60, 0.48), rgba(168, 85, 247, 0.45), rgba(250, 204, 21, 0.28), rgba(251, 146, 60, 0.48));
+  animation: fxSpinFade 0.9s ease-out forwards;
+}
+
+.fx-draw {
+  background: radial-gradient(circle at center, rgba(253, 224, 71, 0.48) 0%, rgba(99, 102, 241, 0.42) 48%, transparent 78%);
+  animation: fxPulseFull 0.9s ease-out forwards;
+}
+
+.fx-sabotage {
+  background: radial-gradient(circle at center, transparent 15%, rgba(185, 28, 28, 0.5) 68%, rgba(15, 23, 42, 0.65) 100%);
+  animation: fxPulseFull 0.9s ease-out forwards;
+}
+
+.fx-target-pulse {
+  position: absolute;
+  left: var(--fx-x, 50%);
+  top: var(--fx-y, 50%);
+  width: 16%;
+  height: 16%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(0.4);
+  border: 4px solid #fde047;
+  box-shadow: 0 0 22px rgba(250, 204, 21, 0.9);
+  z-index: 3;
+  animation: fxTargetRing 1.0s ease-out forwards;
+}
+
+.fx-pulse-nuke,
+.fx-pulse-meteor,
+.fx-pulse-danger {
+  border-color: #ef4444;
+  box-shadow: 0 0 22px rgba(239, 68, 68, 0.95);
+}
+
+.fx-pulse-shield {
+  border-color: #4ade80;
+  box-shadow: 0 0 22px rgba(74, 222, 128, 0.9);
+}
+
+.fx-pulse-freeze {
+  border-color: #38bdf8;
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.9);
+}
+
+.fx-pulse-wall {
+  border-color: #cbd5e1;
+  box-shadow: 0 0 20px rgba(148, 163, 184, 0.88);
+}
+
+.fx-pulse-speed {
+  border-color: #22d3ee;
+  box-shadow: 0 0 22px rgba(34, 211, 238, 0.9);
+}
+
+.fx-pulse-teleport {
+  border-color: #c084fc;
+  box-shadow: 0 0 22px rgba(192, 132, 252, 0.92);
+}
+
+.fx-pulse-gold {
+  border-color: #fde047;
+  box-shadow: 0 0 22px rgba(250, 204, 21, 0.95);
+}
+
+.board-shake {
+  animation: fxBoardShake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes fxBannerPop {
+  0% { opacity: 0; transform: scale(0.6) translateY(16px); }
+  18% { opacity: 1; transform: scale(1.06) translateY(0); }
+  75% { opacity: 1; transform: scale(1) translateY(0); }
+  100% { opacity: 0; transform: scale(0.92) translateY(-16px); }
+}
+
+@keyframes fxShockwave {
+  0% { opacity: 0.95; transform: scale(0.15); }
+  70% { opacity: 0.65; transform: scale(1.45); }
+  100% { opacity: 0; transform: scale(1.9); }
+}
+
+@keyframes fxPulseFull {
+  0% { opacity: 0; transform: scale(0.75); }
+  25% { opacity: 0.85; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.18); }
+}
+
+@keyframes fxSpinFade {
+  0% { opacity: 0; transform: scale(0.4) rotate(0deg); }
+  30% { opacity: 0.85; transform: scale(1.3) rotate(90deg); }
+  100% { opacity: 0; transform: scale(1.8) rotate(210deg); }
+}
+
+@keyframes fxSweep {
+  0% { opacity: 0; transform: translateX(-110%); }
+  35% { opacity: 0.95; }
+  100% { opacity: 0; transform: translateX(110%); }
+}
+
+@keyframes fxSweepLeft {
+  0% { opacity: 0; transform: translateX(110%); }
+  35% { opacity: 0.95; }
+  100% { opacity: 0; transform: translateX(-110%); }
+}
+
+@keyframes fxCoinFlip {
+  0% { opacity: 0; transform: translate(-50%, 40px) scale(0.5) rotateY(0deg); }
+  22% { opacity: 1; transform: translate(-50%, -28px) scale(1.18) rotateY(360deg); }
+  55% { opacity: 1; transform: translate(-50%, -14px) scale(1.05) rotateY(720deg); }
+  80% { opacity: 1; transform: translate(-50%, 0) scale(1) rotateY(1080deg); }
+  100% { opacity: 0; transform: translate(-50%, -10px) scale(0.85) rotateY(1080deg); }
+}
+
+@keyframes fxPenguinGlide {
+  0% { opacity: 0; transform: translate(-20%, -50%) rotate(-8deg) scale(0.85); }
+  18% { opacity: 1; }
+  50% { opacity: 1; transform: translate(260%, -54%) rotate(6deg) scale(1.05); }
+  82% { opacity: 1; }
+  100% { opacity: 0; transform: translate(560%, -50%) rotate(-4deg) scale(0.9); }
+}
+
+@keyframes fxRevolutionDrop {
+  0% { opacity: 0; transform: translate(-50%, -65px) scale(0.6) rotate(-14deg); }
+  24% { opacity: 1; transform: translate(-50%, 0) scale(1.18) rotate(4deg); }
+  65% { opacity: 1; transform: translate(-50%, -6px) scale(1.04) rotate(-2deg); }
+  100% { opacity: 0; transform: translate(-50%, 10px) scale(0.9) rotate(0deg); }
+}
+
+@keyframes fxTargetRing {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.4); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(2.2); }
+}
+
+@keyframes fxBoardShake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-6px, 4px); }
+  40% { transform: translate(6px, -4px); }
+  60% { transform: translate(-4px, -3px); }
+  80% { transform: translate(4px, 3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-effect,
+  .fx-target-pulse,
+  .fx-coin-disc,
+  .fx-penguin-glide,
+  .fx-revolution-emblem,
+  .board-shake {
+    animation: none !important;
+    display: none;
+  }
+}
+
 /* Full-HD Desktop (3-column balanced cockpit) */
 @media (min-width: 1360px) {
+  .btn-cards-overlay {
+    display: none !important;
+  }
+
   .app-shell {
     max-width: 1680px;
     padding: 16px 24px 18px;

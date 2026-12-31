@@ -53,11 +53,63 @@ const PIECE_PATHS = {
     </g>`,
 };
 
+export const PIECE_PRESETS = Object.freeze({
+  classic: { w: "#f8fafc", b: "#1e293b" },
+  ivory: { w: "#fef3c7", b: "#292524" },
+  neon: { w: "#38bdf8", b: "#ec4899" },
+  gold: {
+    w: "#d4a22a",
+    b: "#18181b",
+    fillW: "url(#grad-gold)",
+    strokeW: "#422006",
+    detailW: "#713f12",
+    fillB: "url(#grad-obsidian)",
+    strokeB: "#09090b",
+    detailB: "#d4a22a",
+  },
+  silver: {
+    w: "#cbd5e1",
+    b: "#334155",
+    fillW: "url(#grad-silver)",
+    strokeW: "#1e293b",
+    detailW: "#475569",
+    fillB: "url(#grad-gunmetal)",
+    strokeB: "#0f172a",
+    detailB: "#e2e8f0",
+  },
+  diamond: {
+    w: "#bae6fd",
+    b: "#1e3a8a",
+    fillW: "url(#grad-diamond)",
+    strokeW: "#0369a1",
+    detailW: "#0284c7",
+    fillB: "url(#grad-sapphire)",
+    strokeB: "#020617",
+    detailB: "#bae6fd",
+  },
+  sakura: { w: "#fbcfe8", b: "#4338ca" },
+  matrix: { w: "#4ade80", b: "#064e3b" },
+  "fire-ice": { w: "#fb923c", b: "#0ea5e9" },
+});
+
+export function computePiecePalette(hex) {
+  const clean = (hex || "#888888").replace("#", "");
+  const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+  const r = parseInt(full.slice(0, 2), 16) || 0;
+  const g = parseInt(full.slice(2, 4), 16) || 0;
+  const b = parseInt(full.slice(4, 6), 16) || 0;
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (luminance > 0.52) {
+    return { fill: hex, stroke: "#0f172a", detail: "#1e293b" };
+  }
+  return { fill: hex, stroke: "#0b1120", detail: "#f1f5f9" };
+}
+
 export function getPieceSVG(type, color) {
   const isWhite = color === "w";
-  const fill = isWhite ? "#f8fafc" : "#1e293b";
-  const stroke = isWhite ? "#0f172a" : "#0b1120";
-  const detail = isWhite ? "#334155" : "#e2e8f0";
+  const fill = isWhite ? "var(--piece-w-fill, #f8fafc)" : "var(--piece-b-fill, #1e293b)";
+  const stroke = isWhite ? "var(--piece-w-stroke, #0f172a)" : "var(--piece-b-stroke, #0b1120)";
+  const detail = isWhite ? "var(--piece-w-detail, #334155)" : "var(--piece-b-detail, #e2e8f0)";
   const fn = PIECE_PATHS[type];
   if (!fn) return "";
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45" class="piece-svg piece-${color}" aria-hidden="true" draggable="false">${fn(fill, stroke, detail)}</svg>`;

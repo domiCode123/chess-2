@@ -12,7 +12,8 @@ import { chooseBestAction, getMaterialAdvantage } from "./engine/ai.js";
 import { loadPrefs, loadSavedGame, saveGame, savePrefs } from "./storage.js";
 import { soundEngine } from "./audio.js";
 import { ChessBoardUI } from "./ui/board.js";
-import { PIECE_UNICODE, getPieceSVG } from "./ui/pieces.js";
+import { playCardFX, renderCardIcon } from "./ui/fx.js";
+import { PIECE_PRESETS, PIECE_UNICODE, computePiecePalette, getPieceSVG } from "./ui/pieces.js";
 import { P2PConnection } from "./p2p.js";
 import {
   CARD_CATEGORIES,
@@ -85,6 +86,9 @@ const els = {
   btnResign: document.getElementById("btn-resign"),
   selectTheme: document.getElementById("select-theme"),
   selectSound: document.getElementById("select-sound"),
+  selectPieceStyle: document.getElementById("select-piece-style"),
+  colorPieceW: document.getElementById("color-piece-w"),
+  colorPieceB: document.getElementById("color-piece-b"),
   checkCoords: document.getElementById("check-coords"),
   checkAutoflip: document.getElementById("check-autoflip"),
   modalPromo: document.getElementById("modal-promo"),
@@ -129,6 +133,12 @@ const els = {
   cardTargetBanner: document.getElementById("card-target-banner"),
   cardTargetText: document.getElementById("card-target-text"),
   btnCardCancel: document.getElementById("btn-card-cancel"),
+  cardsColumn: document.getElementById("cards-column"),
+  cardsOverlayBackdrop: document.getElementById("cards-overlay-backdrop"),
+  cardsOverlayHeader: document.getElementById("cards-overlay-header"),
+  btnCardsOverlay: document.getElementById("btn-cards-overlay"),
+  cardsOverlayLabel: document.getElementById("cards-overlay-label"),
+  btnCardsOverlayClose: document.getElementById("btn-cards-overlay-close"),
   cardsHand: document.getElementById("cards-hand"),
   panelVictory: document.getElementById("panel-victory"),
   victoryBadge: document.getElementById("victory-badge"),
@@ -166,6 +176,12 @@ const els = {
   catalogGrid: document.getElementById("catalog-grid"),
   catalogPoolInfo: document.getElementById("catalog-pool-info"),
   btnCatalogClose: document.getElementById("btn-catalog-close"),
+  modalCardConfirm: document.getElementById("modal-card-confirm"),
+  cardConfirmTitle: document.getElementById("card-confirm-title"),
+  cardConfirmType: document.getElementById("card-confirm-type"),
+  cardConfirmDesc: document.getElementById("card-confirm-desc"),
+  btnCardConfirmCancel: document.getElementById("btn-card-confirm-cancel"),
+  btnCardConfirmOk: document.getElementById("btn-card-confirm-ok"),
   toast: document.getElementById("toast"),
 };
 
@@ -212,6 +228,7 @@ let p2pHostSetup = {
 };
 let activeCardTarget = null; // { cardId, firstSq }
 let deckPickerSession = null; // { count, label, selectedIds, onComplete }
+let pendingConfirmCardId = null;
 
 const boardUI = new ChessBoardUI(els.board, {
   onMove: (move) => handleHumanMove(move),
@@ -579,6 +596,12 @@ function handleAIActionResult(action) {
       soundEngine.playPromote();
       if (def) {
         showToast(`KI spielt: ${def.icon} ${def.name}`);
+        playCardFX(els.board.parentElement, def, {
+          payload: action.payload || {},
+          flipped,
+          mutations: next.lastMove?.mutations,
+          coinResult: next.lastMove?.coinResult,
+        });
       }
       if (isGameOver()) stopClockTicker();
       checkAndHandleVictoryCards(state.lastMove?.color || null);
@@ -830,6 +853,50 @@ function renderStatus() {
   }
 }
 
+function openCardsOverlay() {
+  els.cardsColumn.classList.add("as-overlay");
+  els.cardsOverlayBackdrop.hidden = false;
+  els.cardsOverlayHeader.hidden = false;
+  document.body.style.overflow = "hidden";
+}
+
+function closeCardsOverlay() {
+  els.cardsColumn.classList.remove("as-overlay");
+  els.cardsOverlayBackdrop.hidden = true;
+  els.cardsOverlayHeader.hidden = true;
+  document.body.style.overflow = "";
+}
+
+function updateCardsOverlayButton() {
+  const myColor = getDisplayedHandColor();
+  const myCards = state.tools?.[myColor] || [];
+  const unused = myCards.filter((c) => !c.used);
+  const readyCount = isHumanTurn() && !isGameOver()
+    ? unused.filter((c) => getCardStatus(state, myColor, c.id).canUse).length
+    : 0;
+  const hasVictory = Boolean(gameConfig.victoryMode);
+
+  if (myCards.length === 0 && !hasVictory) {
+    els.btnCardsOverlay.hidden = true;
+    return;
+  }
+
+  els.btnCardsOverlay.hidden = false;
+  els.btnCardsOverlay.classList.toggle("has-ready", readyCount > 0);
+  const parts = [];
+  if (myCards.length > 0) {
+    parts.push(
+      readyCount > 0
+        ? `🃏 Karten (${readyCount} bereit · ${unused.length})`
+        : `🃏 Karten (${unused.length})`
+    );
+  }
+  if (hasVictory) {
+    parts.push(`🏆 ${state.victoryCards?.[myColor]?.length || 3} Ziele`);
+  }
+  els.cardsOverlayLabel.textContent = parts.join(" · ") || "🃏 Karten öffnen";
+}
+
 function cancelCardTargeting() {
   activeCardTarget = null;
   els.cardTargetBanner.hidden = true;
@@ -855,6 +922,7 @@ function renderCardsPanel() {
   if (myCards.length === 0 && oppCards.length === 0) {
     els.cardsHand.innerHTML = `<div class="move-empty">Keine Karten im Klassik-Modus.</div>`;
     els.opponentCardsSection.hidden = true;
+    updateCardsOverlayButton();
     return;
   }
 
@@ -873,10 +941,16 @@ function renderCardsPanel() {
     btn.type = "button";
     btn.className = `card-btn ${
       entry.used ? "used" : canInteract ? "ready" : "locked"
-    }${def.category === "Crazy" ? " card-crazy" : ""}${isActiveTarget ? " active-target" : ""}`;
+    }${
+      def.category === "Crazy"
+        ? " card-crazy"
+        : def.category === "Secret"
+        ? " card-secret"
+        : ""
+    }${isActiveTarget ? " active-target" : ""}`;
     btn.disabled = !canInteract && !isActiveTarget;
     btn.innerHTML = `
-      <span class="card-icon" aria-hidden="true">${def.icon}</span>
+      <span class="card-icon" aria-hidden="true">${renderCardIcon(def.icon)}</span>
       <div class="card-body">
         <div class="card-top-row">
           <span class="card-name">${def.name}</span>
@@ -895,6 +969,8 @@ function renderCardsPanel() {
     els.cardsHand.appendChild(btn);
   }
 
+  updateCardsOverlayButton();
+
   // Optional open-hand view of opponent's normal & Crazy cards
   const showOpp = Boolean(gameConfig.revealOpponentCards) && oppCards.length > 0;
   els.opponentCardsSection.hidden = !showOpp;
@@ -904,9 +980,15 @@ function renderCardsPanel() {
       const def = getCardDef(entry.id);
       if (!def) continue;
       const pill = document.createElement("span");
-      pill.className = `opp-card-pill${def.category === "Crazy" ? " card-crazy" : ""}${entry.used ? " used" : ""}`;
+      pill.className = `opp-card-pill${
+        def.category === "Crazy"
+          ? " card-crazy"
+          : def.category === "Secret"
+          ? " card-secret"
+          : ""
+      }${entry.used ? " used" : ""}`;
       pill.title = def.description;
-      pill.textContent = `${def.icon} ${def.name}`;
+      pill.innerHTML = `${renderCardIcon(def.icon)} ${def.name}`;
       els.opponentCardsHand.appendChild(pill);
     }
   }
@@ -922,13 +1004,25 @@ function executeCardPlay(cardId, payload = {}, options = {}) {
       clocks[color] += (def.rule.seconds || 30) * 1000;
       clocks.lastTick = performance.now();
     }
+    closeCardsOverlay();
     cancelCardTargeting();
     state = next;
     soundEngine.playPromote();
+    if (def) {
+      playCardFX(els.board.parentElement, def, {
+        payload,
+        flipped,
+        mutations: next.lastMove?.mutations,
+        coinResult: next.lastMove?.coinResult,
+      });
+    }
     if (isGameOver()) stopClockTicker();
     checkAndHandleVictoryCards(color);
     if (gameConfig.mode === "p2p" && !fromRemote && p2p && p2p.isOpen()) {
-      p2p.send({ type: "card", cardId, payload });
+      const syncPayload = { ...payload };
+      if (next.lastMove?.mutations) syncPayload.mutations = next.lastMove.mutations;
+      if (next.lastMove?.coinResult) syncPayload.coinResult = next.lastMove.coinResult;
+      p2p.send({ type: "card", cardId, payload: syncPayload });
     }
     persistGame();
     renderAll();
@@ -945,7 +1039,15 @@ function onCardClicked(cardId) {
   if (!def) return;
 
   if (def.targetMode === "none") {
-    executeCardPlay(cardId, {});
+    closeCardsOverlay();
+    pendingConfirmCardId = cardId;
+    els.cardConfirmTitle.innerHTML = `${renderCardIcon(def.icon)} ${def.name} wirklich benutzen?`;
+    els.cardConfirmType.textContent =
+      def.kind === "move"
+        ? "Zug-Karte · beendet deinen Zug"
+        : "Bonus-Karte · du bleibst dran";
+    els.cardConfirmDesc.textContent = def.description;
+    els.modalCardConfirm.classList.add("open");
     return;
   }
 
@@ -956,6 +1058,7 @@ function onCardClicked(cardId) {
   }
 
   activeCardTarget = { cardId, firstSq: -1 };
+  closeCardsOverlay();
   els.cardTargetText.textContent =
     def.targetMode === "two_own_pieces"
       ? `${def.name}: 1. Figur wählen`
@@ -1050,6 +1153,7 @@ function renderDeckPicker() {
   const { count, selectedIds, category, onlyCategory, excludeCrazy, query } = deckPickerSession;
   const q = query.trim().toLowerCase();
   const basePool = CARD_POOL.filter((c) => {
+    if (c.category === "Secret") return false;
     if (onlyCategory) return c.category === onlyCategory;
     if (excludeCrazy && c.category === "Crazy") return false;
     return true;
@@ -1074,7 +1178,7 @@ function renderDeckPicker() {
     btn.type = "button";
     btn.className = `deck-card${card.category === "Crazy" ? " card-crazy" : ""}${isSel ? " selected" : ""}`;
     btn.innerHTML = `
-      <div class="deck-card-head"><span>${card.icon}</span><span>${card.name}</span></div>
+      <div class="deck-card-head"><span>${renderCardIcon(card.icon)}</span><span>${card.name}</span></div>
       <div class="deck-card-cond">${card.category} · ${card.conditionText}</div>
       <div class="deck-card-desc">${card.description}</div>
     `;
@@ -1141,11 +1245,31 @@ function renderAll() {
   els.btnFen.disabled = gameConfig.mode === "p2p";
 }
 
+function applyPieceColors() {
+  const root = document.documentElement.style;
+  const preset = PIECE_PRESETS[prefs.pieceStyle];
+  document.documentElement.setAttribute("data-piece-style", prefs.pieceStyle || "classic");
+  const palW = computePiecePalette(prefs.pieceColorW || "#f8fafc");
+  const palB = computePiecePalette(prefs.pieceColorB || "#1e293b");
+  root.setProperty("--piece-w-fill", preset?.fillW || palW.fill);
+  root.setProperty("--piece-w-stroke", preset?.strokeW || palW.stroke);
+  root.setProperty("--piece-w-detail", preset?.detailW || palW.detail);
+  root.setProperty("--piece-w-dot", palW.fill);
+  root.setProperty("--piece-b-fill", preset?.fillB || palB.fill);
+  root.setProperty("--piece-b-stroke", preset?.strokeB || palB.stroke);
+  root.setProperty("--piece-b-detail", preset?.detailB || palB.detail);
+  root.setProperty("--piece-b-dot", palB.fill);
+}
+
 function applyPrefsToUI() {
   document.documentElement.setAttribute("data-theme", prefs.theme);
+  applyPieceColors();
   soundEngine.enabled = prefs.sound;
   els.selectTheme.value = prefs.theme;
   els.selectSound.value = prefs.sound ? "on" : "off";
+  els.selectPieceStyle.value = prefs.pieceStyle || "classic";
+  els.colorPieceW.value = prefs.pieceColorW || "#f8fafc";
+  els.colorPieceB.value = prefs.pieceColorB || "#1e293b";
   els.checkCoords.checked = prefs.coordinates;
   els.checkAutoflip.checked = prefs.autoFlip;
 }
@@ -1272,8 +1396,15 @@ function handleP2PStateChange(nextState) {
       const victoryShared = Boolean(p2pHostSetup.victoryShared);
       const revealOpponentCards = Boolean(p2pHostSetup.revealOpponentCards);
       const count = getCardCountForDifficulty(cardDifficulty);
-      const whiteDeck = cardSelection === "random" ? dealDeckForConfig(cardDifficulty, crazyMode) : [];
-      const blackDeck = cardSelection === "random" ? dealDeckForConfig(cardDifficulty, crazyMode) : [];
+      const allowSecret = cardSelection === "random" && !revealOpponentCards;
+      const whiteDeck =
+        cardSelection === "random"
+          ? dealDeckForConfig(cardDifficulty, crazyMode, { allowSecret })
+          : [];
+      const blackDeck =
+        cardSelection === "random"
+          ? dealDeckForConfig(cardDifficulty, crazyMode, { allowSecret })
+          : [];
       const sharedVictory = victoryMode && victoryShared ? dealVictoryCards(3) : [];
       const whiteVictory = victoryMode ? (victoryShared ? sharedVictory : dealVictoryCards(3)) : [];
       const blackVictory = victoryMode ? (victoryShared ? sharedVictory : dealVictoryCards(3)) : [];
@@ -1489,8 +1620,9 @@ function startNewGame({
   initialFen = fen;
   state = loadFEN(fen);
 
-  const wIds = whiteDeck ?? dealDeckForConfig(cardDifficulty, crazyMode);
-  const bIds = blackDeck ?? dealDeckForConfig(cardDifficulty, crazyMode);
+  const allowSecret = cardSelection === "random" && !revealOpponentCards;
+  const wIds = whiteDeck ?? dealDeckForConfig(cardDifficulty, crazyMode, { allowSecret });
+  const bIds = blackDeck ?? dealDeckForConfig(cardDifficulty, crazyMode, { allowSecret });
   state = assignDecks(state, wIds, bIds);
   if (victoryMode) {
     if (victoryShared) {
@@ -1621,6 +1753,9 @@ function bindControls() {
   });
 
   window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && els.cardsColumn.classList.contains("as-overlay")) {
+      closeCardsOverlay();
+    }
     if (e.key === "Escape" && els.modalDeck.classList.contains("open")) {
       deckPickerSession = null;
       els.modalDeck.classList.remove("open");
@@ -1628,12 +1763,39 @@ function bindControls() {
     if (e.key === "Escape" && els.modalCatalog.classList.contains("open")) {
       els.modalCatalog.classList.remove("open");
     }
+    if (e.key === "Escape" && els.modalCardConfirm.classList.contains("open")) {
+      closeCardConfirmModal();
+    }
   });
 
+  els.btnCardsOverlay.addEventListener("click", () => openCardsOverlay());
+  els.btnCardsOverlayClose.addEventListener("click", () => closeCardsOverlay());
+  els.cardsOverlayBackdrop.addEventListener("click", () => closeCardsOverlay());
+
   // All Cards Catalog Modal (read-only)
-  const CATALOG_CATEGORIES = ["Alle", "Gewinnkarten", ...CARD_CATEGORIES.filter((c) => c !== "Alle")];
+  const CATALOG_CATEGORIES = [
+    "Alle",
+    "Gewinnkarten",
+    "Secret",
+    ...CARD_CATEGORIES.filter((c) => c !== "Alle"),
+  ];
   let catalogCategory = "Alle";
   let catalogQuery = "";
+
+  function getActiveRevealedSecretIds() {
+    const ids = new Set();
+    const myColor = getDisplayedHandColor();
+    for (const c of state.tools?.[myColor] || []) {
+      if (getCardDef(c.id)?.category === "Secret") ids.add(c.id);
+    }
+    if (gameConfig.revealOpponentCards) {
+      const oppColor = oppositeColor(myColor);
+      for (const c of state.tools?.[oppColor] || []) {
+        if (getCardDef(c.id)?.category === "Secret") ids.add(c.id);
+      }
+    }
+    return ids;
+  }
 
   function renderCatalogFilters() {
     els.catalogFilters.innerHTML = "";
@@ -1641,9 +1803,15 @@ function bindControls() {
       const chip = document.createElement("button");
       chip.type = "button";
       const extraCls =
-        cat === "Crazy" ? " chip-crazy" : cat === "Gewinnkarten" ? " chip-victory" : "";
+        cat === "Crazy"
+          ? " chip-crazy"
+          : cat === "Gewinnkarten"
+          ? " chip-victory"
+          : cat === "Secret"
+          ? " chip-secret"
+          : "";
       chip.className = `filter-chip${extraCls}${catalogCategory === cat ? " active" : ""}`;
-      chip.textContent = cat;
+      chip.textContent = cat === "Secret" ? "🔒 Secret" : cat;
       chip.addEventListener("click", () => {
         catalogCategory = cat;
         renderCatalogFilters();
@@ -1655,8 +1823,13 @@ function bindControls() {
 
   function renderCatalogGrid() {
     const q = catalogQuery.trim().toLowerCase();
+    const revealedSecrets = getActiveRevealedSecretIds();
     const allItems = [
-      ...CARD_POOL.map((c) => ({ ...c, isVictory: false })),
+      ...CARD_POOL.map((c) => {
+        const isSecret = c.category === "Secret";
+        const isHiddenSecret = isSecret && !revealedSecrets.has(c.id);
+        return { ...c, isVictory: false, isSecret, isHiddenSecret };
+      }),
       ...VICTORY_CARD_POOL.map((v) => ({
         id: v.id,
         name: v.name,
@@ -1665,13 +1838,17 @@ function bindControls() {
         conditionText: "Alternatives Siegziel",
         description: v.description,
         isVictory: true,
+        isSecret: false,
+        isHiddenSecret: false,
       })),
     ];
 
     const filtered = allItems.filter((item) => {
       if (catalogCategory !== "Alle" && item.category !== catalogCategory) return false;
       if (q) {
-        const hay = `${item.name} ${item.description} ${item.conditionText} ${item.category}`.toLowerCase();
+        const hay = item.isHiddenSecret
+          ? "secret ??? geheim"
+          : `${item.name} ${item.description} ${item.conditionText} ${item.category}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -1685,15 +1862,27 @@ function bindControls() {
       const el = document.createElement("div");
       const cls = item.isVictory
         ? "deck-card card-victory"
+        : item.isHiddenSecret
+        ? "deck-card card-secret secret-hidden"
+        : item.isSecret
+        ? "deck-card card-secret secret-revealed"
         : item.category === "Crazy"
         ? "deck-card card-crazy"
         : "deck-card";
       el.className = cls;
-      el.innerHTML = `
-        <div class="deck-card-head"><span>${item.icon}</span><span>${item.name}</span></div>
-        <div class="deck-card-cond">${item.category} · ${item.conditionText}</div>
-        <div class="deck-card-desc">${item.description}</div>
-      `;
+      if (item.isHiddenSecret) {
+        el.innerHTML = `
+          <div class="deck-card-head"><span>❓</span><span>???</span></div>
+          <div class="deck-card-cond">Secret · ???</div>
+          <div class="deck-card-desc">Geheime Karte – nur per Zufallswahl bei verdeckten Karten auffindbar (1 % Chance).</div>
+        `;
+      } else {
+        el.innerHTML = `
+          <div class="deck-card-head"><span>${renderCardIcon(item.icon)}</span><span>${item.name}</span></div>
+          <div class="deck-card-cond">${item.category} · ${item.conditionText}</div>
+          <div class="deck-card-desc">${item.description}</div>
+        `;
+      }
       els.catalogGrid.appendChild(el);
     }
   }
@@ -1718,6 +1907,21 @@ function bindControls() {
 
   els.modalCatalog.addEventListener("click", (e) => {
     if (e.target === els.modalCatalog) els.modalCatalog.classList.remove("open");
+  });
+
+  function closeCardConfirmModal() {
+    pendingConfirmCardId = null;
+    els.modalCardConfirm.classList.remove("open");
+  }
+
+  els.btnCardConfirmCancel.addEventListener("click", closeCardConfirmModal);
+  els.modalCardConfirm.addEventListener("click", (e) => {
+    if (e.target === els.modalCardConfirm) closeCardConfirmModal();
+  });
+  els.btnCardConfirmOk.addEventListener("click", () => {
+    const id = pendingConfirmCardId;
+    closeCardConfirmModal();
+    if (id) executeCardPlay(id, {});
   });
 
   els.btnDeckRandom.addEventListener("click", () => {
@@ -2006,6 +2210,33 @@ function bindControls() {
     prefs.sound = els.selectSound.value === "on";
     savePrefs(prefs);
     applyPrefsToUI();
+  });
+
+  els.selectPieceStyle.addEventListener("change", () => {
+    const key = els.selectPieceStyle.value;
+    prefs.pieceStyle = key;
+    if (PIECE_PRESETS[key]) {
+      prefs.pieceColorW = PIECE_PRESETS[key].w;
+      prefs.pieceColorB = PIECE_PRESETS[key].b;
+    }
+    savePrefs(prefs);
+    applyPrefsToUI();
+  });
+
+  els.colorPieceW.addEventListener("input", () => {
+    prefs.pieceStyle = "custom";
+    prefs.pieceColorW = els.colorPieceW.value;
+    els.selectPieceStyle.value = "custom";
+    savePrefs(prefs);
+    applyPieceColors();
+  });
+
+  els.colorPieceB.addEventListener("input", () => {
+    prefs.pieceStyle = "custom";
+    prefs.pieceColorB = els.colorPieceB.value;
+    els.selectPieceStyle.value = "custom";
+    savePrefs(prefs);
+    applyPieceColors();
   });
 
   els.checkCoords.addEventListener("change", () => {

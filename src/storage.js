@@ -6,6 +6,9 @@ export const DEFAULT_PREFS = Object.freeze({
   sound: true,
   coordinates: true,
   autoFlip: false,
+  pieceStyle: "classic",
+  pieceColorW: "#f8fafc",
+  pieceColorB: "#1e293b",
 });
 
 export function loadPrefs() {
