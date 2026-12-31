@@ -308,6 +308,10 @@ function startClockTicker() {
   }, 150);
 }
 
+function hasClockForTimeControl(timeControlKey) {
+  return Boolean(TIME_CONTROLS[timeControlKey]);
+}
+
 function initClocks(timeControlKey) {
   const tc = TIME_CONTROLS[timeControlKey];
   if (!tc) {
@@ -362,13 +366,22 @@ function restoreGame() {
       gameConfig.mode = "local";
     }
     // Restore or initialize Spezial-Karten
+    state.hasClock = hasClockForTimeControl(gameConfig.timeControlKey);
     if (saved.tools && (saved.tools.w?.length || saved.tools.b?.length)) {
       state.tools = saved.tools;
     } else if (gameConfig.cardDifficulty !== "classic" || gameConfig.crazyMode) {
+      const hasClock = state.hasClock;
+      const aiNoCards = gameConfig.mode === "ai" && !gameConfig.aiUseCards;
       state = assignDecks(
         state,
-        dealDeckForConfig(gameConfig.cardDifficulty, gameConfig.crazyMode),
-        dealDeckForConfig(gameConfig.cardDifficulty, gameConfig.crazyMode)
+        dealDeckForConfig(gameConfig.cardDifficulty, gameConfig.crazyMode, {
+          hasClock,
+          opponentHasCards: !(aiNoCards && gameConfig.humanColor === COLORS.WHITE),
+        }),
+        dealDeckForConfig(gameConfig.cardDifficulty, gameConfig.crazyMode, {
+          hasClock,
+          opponentHasCards: !(aiNoCards && gameConfig.humanColor === COLORS.BLACK),
+        })
       );
     }
     // Restore or initialize Gewinnkarten
@@ -1104,7 +1117,7 @@ function handleCardTargetSquare(cardId, sq) {
   }
 }
 
-function openDeckPicker({ count, label, onlyCategory = null, excludeCrazy = false, onComplete }) {
+function openDeckPicker({ count, label, onlyCategory = null, excludeCrazy = false, dealOptions = {}, onComplete }) {
   deckPickerSession = {
     count,
     label,
@@ -1112,6 +1125,7 @@ function openDeckPicker({ count, label, onlyCategory = null, excludeCrazy = fals
     category: onlyCategory || "Alle",
     onlyCategory,
     excludeCrazy,
+    dealOptions,
     query: "",
     onComplete,
   };
@@ -1349,6 +1363,7 @@ function startP2PMatch({
   manualEnd = null;
   initialFen = fen;
   state = loadFEN(fen);
+  state.hasClock = hasClockForTimeControl(timeControlKey);
   state = assignDecks(state, whiteDeck, blackDeck);
   if (victoryMode) {
     state = assignVictoryCards(state, whiteVictory, blackVictory);
@@ -1397,13 +1412,14 @@ function handleP2PStateChange(nextState) {
       const revealOpponentCards = Boolean(p2pHostSetup.revealOpponentCards);
       const count = getCardCountForDifficulty(cardDifficulty);
       const allowSecret = cardSelection === "random" && !revealOpponentCards;
+      const dealOpts = { allowSecret, hasClock: hasClockForTimeControl(timeControlKey), opponentHasCards: true };
       const whiteDeck =
         cardSelection === "random"
-          ? dealDeckForConfig(cardDifficulty, crazyMode, { allowSecret })
+          ? dealDeckForConfig(cardDifficulty, crazyMode, dealOpts)
           : [];
       const blackDeck =
         cardSelection === "random"
-          ? dealDeckForConfig(cardDifficulty, crazyMode, { allowSecret })
+          ? dealDeckForConfig(cardDifficulty, crazyMode, dealOpts)
           : [];
       const sharedVictory = victoryMode && victoryShared ? dealVictoryCards(3) : [];
       const whiteVictory = victoryMode ? (victoryShared ? sharedVictory : dealVictoryCards(3)) : [];
@@ -1447,7 +1463,7 @@ function handleP2PStateChange(nextState) {
           state = assignDecks(state, w, b);
           p2p.send({ type: "deck_ready", color: hostColor, cards: picked });
           renderAll();
-        });
+        }, { hasClock: hasClockForTimeControl(timeControlKey), opponentHasCards: true });
       }
       showToast("P2P verbunden!");
     }
@@ -1501,7 +1517,7 @@ function handleP2PMessage(msg) {
         state = assignDecks(state, w, b);
         p2p.send({ type: "deck_ready", color: myColor, cards: picked });
         renderAll();
-      });
+      }, { hasClock: hasClockForTimeControl(msg.timeControlKey || "none"), opponentHasCards: true });
     }
     showToast("P2P verbunden!");
   } else if (msg.type === "deck_ready" && Array.isArray(msg.cards)) {
@@ -1566,12 +1582,13 @@ function handleP2PMessage(msg) {
   }
 }
 
-function pickPlayerDeck(count, crazyMode, titlePrefix, onDone) {
+function pickPlayerDeck(count, crazyMode, titlePrefix, onDone, dealOptions = {}) {
   const afterNormal = (normalIds) => {
     if (crazyMode) {
       openDeckPicker({
         count: 1,
         onlyCategory: "Crazy",
+        dealOptions,
         label: `🌈 ${titlePrefix}: 1 Crazy-Karte`,
         onComplete: (crazyIds) => onDone([...normalIds, ...crazyIds]),
       });
@@ -1584,6 +1601,7 @@ function pickPlayerDeck(count, crazyMode, titlePrefix, onDone) {
     openDeckPicker({
       count,
       excludeCrazy: true,
+      dealOptions,
       label: `${titlePrefix}: Wähle ${count} Karten`,
       onComplete: afterNormal,
     });
@@ -1620,9 +1638,19 @@ function startNewGame({
   initialFen = fen;
   state = loadFEN(fen);
 
+  const hasClock = hasClockForTimeControl(timeControlKey);
+  state.hasClock = hasClock;
   const allowSecret = cardSelection === "random" && !revealOpponentCards;
-  const wIds = whiteDeck ?? dealDeckForConfig(cardDifficulty, crazyMode, { allowSecret });
-  const bIds = blackDeck ?? dealDeckForConfig(cardDifficulty, crazyMode, { allowSecret });
+  const wIds = whiteDeck ?? dealDeckForConfig(cardDifficulty, crazyMode, {
+    allowSecret,
+    hasClock,
+    opponentHasCards: !(mode === "ai" && humanColor === COLORS.WHITE && !aiUseCards),
+  });
+  const bIds = blackDeck ?? dealDeckForConfig(cardDifficulty, crazyMode, {
+    allowSecret,
+    hasClock,
+    opponentHasCards: !(mode === "ai" && humanColor === COLORS.BLACK && !aiUseCards),
+  });
   state = assignDecks(state, wIds, bIds);
   if (victoryMode) {
     if (victoryShared) {
@@ -1708,23 +1736,27 @@ function bindControls() {
     };
     const count = getCardCountForDifficulty(cfg.cardDifficulty);
     if ((count > 0 || cfg.crazyMode) && cfg.cardSelection === "pick") {
+      const hasClock = hasClockForTimeControl(cfg.timeControlKey);
       if (cfg.mode === "ai") {
         pickPlayerDeck(count, cfg.crazyMode, "Du", (picked) => {
-          const aiDeck = dealDeckForConfig(cfg.cardDifficulty, cfg.crazyMode);
+          const aiDeck = dealDeckForConfig(cfg.cardDifficulty, cfg.crazyMode, {
+            hasClock,
+            opponentHasCards: true,
+          });
           startNewGame({
             ...cfg,
             whiteDeck: cfg.humanColor === COLORS.WHITE ? picked : aiDeck,
             blackDeck: cfg.humanColor === COLORS.BLACK ? picked : aiDeck,
           });
           showToast("Neues Spiel gestartet");
-        });
+        }, { hasClock, opponentHasCards: cfg.aiUseCards });
       } else {
         pickPlayerDeck(count, cfg.crazyMode, "Weiß", (whiteDeck) => {
           pickPlayerDeck(count, cfg.crazyMode, "Schwarz", (blackDeck) => {
             startNewGame({ ...cfg, whiteDeck, blackDeck });
             showToast("Neues Spiel gestartet");
-          });
-        });
+          }, { hasClock, opponentHasCards: true });
+        }, { hasClock, opponentHasCards: true });
       }
       return;
     }
@@ -1929,6 +1961,7 @@ function bindControls() {
     deckPickerSession.selectedIds = dealRandomCards(deckPickerSession.count, [], {
       includeCrazy: Boolean(deckPickerSession.onlyCategory === "Crazy"),
       onlyCategory: deckPickerSession.onlyCategory || null,
+      ...(deckPickerSession.dealOptions || {}),
     });
     renderDeckPicker();
   });

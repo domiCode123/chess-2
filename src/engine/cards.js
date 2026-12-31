@@ -67,11 +67,15 @@ export function dealRandomCards(count, excludeIds = [], options = {}) {
   const excluded = new Set(excludeIds);
   const includeCrazy = options.includeCrazy === true;
   const onlyCategory = options.onlyCategory || null;
+  const hasClock = options.hasClock !== false;
+  const opponentHasCards = options.opponentHasCards !== false;
   const pool = CARD_POOL.filter((c) => {
     if (excluded.has(c.id)) return false;
     if (onlyCategory) return c.category === onlyCategory;
     if (c.category === "Secret") return false;
     if (!includeCrazy && c.category === "Crazy") return false;
+    if (!hasClock && c.rule?.type === "clock_bonus") return false;
+    if (!opponentHasCards && (c.rule?.type === "sabotage" || c.rule?.type === "card_lock")) return false;
     return true;
   }).map((c) => c.id);
 
@@ -84,7 +88,13 @@ export function dealRandomCards(count, excludeIds = [], options = {}) {
 
 export function dealDeckForConfig(cardDifficulty, crazyMode = false, options = {}) {
   const count = getCardCountForDifficulty(cardDifficulty);
-  const normalIds = count > 0 ? dealRandomCards(count, [], { includeCrazy: false }) : [];
+  const normalIds = count > 0
+    ? dealRandomCards(count, [], {
+        includeCrazy: false,
+        hasClock: options.hasClock,
+        opponentHasCards: options.opponentHasCards,
+      })
+    : [];
   const crazyIds = crazyMode ? dealRandomCards(1, normalIds, { onlyCategory: "Crazy" }) : [];
   const deck = [...normalIds, ...crazyIds];
 
@@ -1148,7 +1158,11 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
     if (qSq === -1) throw new Error("Keine Dame gefunden.");
     const old = next.board[qSq];
     next.board[qSq] = makePiece(PIECES.ROOK, color, old.meta, old.id);
-    const extra = dealRandomCards(rule.drawCount || 2, next.tools[color].map((c) => c.id));
+    const extra = dealRandomCards(rule.drawCount || 2, next.tools[color].map((c) => c.id), {
+      includeCrazy: false,
+      hasClock: next.hasClock !== false,
+      opponentHasCards: (next.tools[oppositeColor(color)]?.length ?? 0) > 0,
+    });
     for (const id of extra) next.tools[color].push({ id, used: false });
   } else if (rule.type === "demote_enemy") {
     const sq = payload.sq;
@@ -1181,7 +1195,11 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
     next.extraTurnFor = color;
     next.extraTurnFilter = rule.filterPiece || null;
   } else if (rule.type === "draw") {
-    const extra = dealRandomCards(rule.count || 1, next.tools[color].map((c) => c.id));
+    const extra = dealRandomCards(rule.count || 1, next.tools[color].map((c) => c.id), {
+      includeCrazy: false,
+      hasClock: next.hasClock !== false,
+      opponentHasCards: (next.tools[oppositeColor(color)]?.length ?? 0) > 0,
+    });
     for (const id of extra) next.tools[color].push({ id, used: false });
     logLabel += ` (+${extra.length})`;
   } else if (rule.type === "refresh_one") {
@@ -1251,7 +1269,11 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
       }
     }
   } else if (rule.type === "overdrive_draw") {
-    const extra = dealRandomCards(rule.count || 3, next.tools[color].map((c) => c.id), { includeCrazy: false });
+    const extra = dealRandomCards(rule.count || 3, next.tools[color].map((c) => c.id), {
+      includeCrazy: false,
+      hasClock: next.hasClock !== false,
+      opponentHasCards: (next.tools[oppositeColor(color)]?.length ?? 0) > 0,
+    });
     for (const id of extra) next.tools[color].push({ id, used: false });
     next.cardUsedThisTurn = false;
     logLabel += ` (+${extra.length} & frei)`;
@@ -1291,7 +1313,11 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
   } else if (rule.type === "secret_time_warp") {
     next.extraTurnFor = color;
     next.extraTurnFilter = null;
-    const extra = dealRandomCards(1, next.tools[color].map((c) => c.id), { includeCrazy: false });
+    const extra = dealRandomCards(1, next.tools[color].map((c) => c.id), {
+      includeCrazy: false,
+      hasClock: next.hasClock !== false,
+      opponentHasCards: (next.tools[oppositeColor(color)]?.length ?? 0) > 0,
+    });
     for (const id of extra) next.tools[color].push({ id, used: false });
   } else if (rule.type === "secret_golden_pawn") {
     const sq = payload.sq;
@@ -1371,7 +1397,11 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
     next.board[sq] = tmp;
     logLabel += ` (${sqToAlg(kSq)}⇄${sqToAlg(sq)})`;
   } else if (rule.type === "secret_jackpot") {
-    const normals = dealRandomCards(2, next.tools[color].map((c) => c.id), { includeCrazy: false });
+    const normals = dealRandomCards(2, next.tools[color].map((c) => c.id), {
+      includeCrazy: false,
+      hasClock: next.hasClock !== false,
+      opponentHasCards: (next.tools[oppositeColor(color)]?.length ?? 0) > 0,
+    });
     const crazies = dealRandomCards(1, [...next.tools[color].map((c) => c.id), ...normals], { onlyCategory: "Crazy" });
     for (const id of [...normals, ...crazies]) {
       next.tools[color].push({ id, used: false });
@@ -1420,7 +1450,11 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
     const drawn =
       payload.coinResult && Array.isArray(payload.coinResult.drawn)
         ? payload.coinResult.drawn
-        : dealRandomCards(drawCount, next.tools[recipient].map((c) => c.id), { includeCrazy: false });
+        : dealRandomCards(drawCount, next.tools[recipient].map((c) => c.id), {
+            includeCrazy: false,
+            hasClock: next.hasClock !== false,
+            opponentHasCards: (next.tools[oppositeColor(recipient)]?.length ?? 0) > 0,
+          });
     for (const id of drawn) {
       next.tools[recipient].push({ id, used: false });
     }

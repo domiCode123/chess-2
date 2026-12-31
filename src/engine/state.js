@@ -94,6 +94,7 @@ export function createSnapshot(state) {
     positionCounts: { ...state.positionCounts },
     tools: cloneTools(state.tools),
     boardModifiers: cloneBoardModifiers(state.boardModifiers),
+    hasClock: state.hasClock !== false,
   };
 }
 
@@ -126,6 +127,7 @@ export function cloneState(state) {
     positionCounts: { ...state.positionCounts },
     tools: cloneTools(state.tools),
     boardModifiers: cloneBoardModifiers(state.boardModifiers),
+    hasClock: state.hasClock !== false,
   };
 }
 

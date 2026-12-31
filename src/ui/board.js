@@ -125,6 +125,7 @@ export class ChessBoardUI {
 
     const piece = this.state.board[sq];
     if (piece && piece.color === this.state.turn) {
+      const wasAlreadySelected = this.selectedSq === sq;
       const legalFrom = this.allLegalMoves.filter((m) => m.from === sq);
       this.selectedSq = sq;
       this.legalMovesForSelected = legalFrom;
@@ -143,6 +144,7 @@ export class ChessBoardUI {
         startX: e.clientX,
         startY: e.clientY,
         active: false,
+        deselectOnClick: wasAlreadySelected,
         ghost,
         pointerId: e.pointerId,
       };
@@ -172,7 +174,7 @@ export class ChessBoardUI {
 
   _onPointerUp(e) {
     if (!this._drag || e.pointerId !== this._drag.pointerId) return;
-    const { fromSq, active, ghost } = this._drag;
+    const { fromSq, active, ghost, deselectOnClick } = this._drag;
     ghost.remove();
     const srcEl = this._getCellElement(fromSq);
     if (srcEl) srcEl.classList.remove("dragging-source");
@@ -189,6 +191,8 @@ export class ChessBoardUI {
           this._dispatchMove(targetMoves);
         }
       }
+    } else if (deselectOnClick) {
+      this.clearSelection();
     }
   }
 

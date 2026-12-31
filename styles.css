@@ -19,6 +19,9 @@
   --sq-coord-dark: #e2e8f0;
   --sq-selected: rgba(56, 189, 248, 0.55);
   --sq-last: rgba(250, 204, 21, 0.36);
+  --sq-hint-move: rgba(56, 189, 248, 0.78);
+  --sq-hint-move-border: rgba(15, 23, 42, 0.42);
+  --sq-hint-capture: rgba(56, 189, 248, 0.88);
   --sq-check: radial-gradient(circle, rgba(239, 68, 68, 0.92) 0%, rgba(239, 68, 68, 0.4) 55%, transparent 78%);
   --piece-w-fill: #f8fafc;
   --piece-w-stroke: #0f172a;
@@ -36,6 +39,9 @@
   --sq-coord-light: #476b37;
   --sq-coord-dark: #ebecd0;
   --sq-last: rgba(246, 246, 105, 0.48);
+  --sq-hint-move: rgba(250, 204, 21, 0.82);
+  --sq-hint-move-border: rgba(20, 83, 45, 0.58);
+  --sq-hint-capture: rgba(250, 204, 21, 0.92);
 }
 
 [data-theme="walnut"] {
@@ -44,6 +50,9 @@
   --sq-coord-light: #8c6239;
   --sq-coord-dark: #f0d9b5;
   --sq-last: rgba(205, 210, 106, 0.52);
+  --sq-hint-move: rgba(254, 243, 199, 0.88);
+  --sq-hint-move-border: rgba(66, 32, 6, 0.62);
+  --sq-hint-capture: rgba(254, 243, 199, 0.94);
 }
 
 [data-theme="crazy-neon"] {
@@ -53,6 +62,9 @@
   --sq-coord-dark: #38bdf8;
   --sq-selected: rgba(236, 72, 153, 0.55);
   --sq-last: rgba(168, 85, 247, 0.42);
+  --sq-hint-move: rgba(56, 189, 248, 0.9);
+  --sq-hint-move-border: rgba(236, 72, 153, 0.75);
+  --sq-hint-capture: rgba(236, 72, 153, 0.92);
 }
 
 [data-theme="crazy-neon"] .board-frame {
@@ -74,6 +86,9 @@
   --sq-coord-dark: #22c55e;
   --sq-selected: rgba(34, 197, 94, 0.52);
   --sq-last: rgba(74, 222, 128, 0.32);
+  --sq-hint-move: rgba(74, 222, 128, 0.9);
+  --sq-hint-move-border: rgba(220, 252, 231, 0.65);
+  --sq-hint-capture: rgba(74, 222, 128, 0.95);
 }
 
 [data-theme="neon-green"] .board-frame {
@@ -92,6 +107,9 @@
   --sq-coord-dark: #fff1f5;
   --sq-selected: rgba(244, 114, 182, 0.6);
   --sq-last: rgba(251, 207, 232, 0.68);
+  --sq-hint-move: rgba(157, 23, 77, 0.72);
+  --sq-hint-move-border: rgba(255, 241, 245, 0.85);
+  --sq-hint-capture: rgba(190, 24, 93, 0.88);
 }
 
 [data-theme="sakura"] .board-frame {
@@ -106,6 +124,9 @@
   --sq-coord-dark: #64748b;
   --sq-selected: rgba(56, 189, 248, 0.45);
   --sq-last: rgba(250, 204, 21, 0.25);
+  --sq-hint-move: rgba(125, 211, 252, 0.88);
+  --sq-hint-move-border: rgba(15, 23, 42, 0.55);
+  --sq-hint-capture: rgba(56, 189, 248, 0.92);
 }
 
 [data-theme="all-blank"] .square {
@@ -119,6 +140,9 @@
   --sq-coord-dark: #94a3b8;
   --sq-selected: rgba(56, 189, 248, 0.42);
   --sq-last: rgba(250, 204, 21, 0.28);
+  --sq-hint-move: rgba(125, 211, 252, 0.88);
+  --sq-hint-move-border: rgba(15, 23, 42, 0.55);
+  --sq-hint-capture: rgba(56, 189, 248, 0.92);
 }
 
 [data-theme="transparent"] .board-frame {
@@ -139,6 +163,9 @@
   --sq-coord-dark: #22d3ee;
   --sq-selected: rgba(250, 204, 21, 0.55);
   --sq-last: rgba(34, 211, 238, 0.36);
+  --sq-hint-move: rgba(34, 211, 238, 0.92);
+  --sq-hint-move-border: rgba(250, 204, 21, 0.75);
+  --sq-hint-capture: rgba(250, 204, 21, 0.94);
 }
 
 [data-theme="cyberpunk"] .board-frame {
@@ -153,6 +180,9 @@
   --sq-coord-dark: #b47d19;
   --sq-selected: rgba(212, 162, 42, 0.44);
   --sq-last: rgba(180, 125, 25, 0.34);
+  --sq-hint-move: rgba(251, 191, 36, 0.9);
+  --sq-hint-move-border: rgba(255, 251, 235, 0.5);
+  --sq-hint-capture: rgba(245, 158, 11, 0.95);
 }
 
 [data-theme="obsidian-gold"] .board-frame {
@@ -167,6 +197,9 @@
   --sq-coord-dark: #f0f9ff;
   --sq-selected: rgba(14, 165, 233, 0.58);
   --sq-last: rgba(186, 230, 253, 0.7);
+  --sq-hint-move: rgba(3, 105, 161, 0.75);
+  --sq-hint-move-border: rgba(240, 249, 255, 0.85);
+  --sq-hint-capture: rgba(2, 132, 199, 0.9);
 }
 
 [data-theme="ice-arctic"] .board-frame {
@@ -181,6 +214,9 @@
   --sq-coord-dark: #ffedd5;
   --sq-selected: rgba(251, 146, 60, 0.58);
   --sq-last: rgba(244, 114, 182, 0.48);
+  --sq-hint-move: rgba(255, 247, 237, 0.92);
+  --sq-hint-move-border: rgba(157, 23, 77, 0.68);
+  --sq-hint-capture: rgba(254, 215, 170, 0.96);
 }
 
 [data-theme="sunset-vapor"] .board-frame {
@@ -892,10 +928,12 @@ textarea {
 .square.hint-move::after {
   content: "";
   position: absolute;
-  width: 28%;
-  height: 28%;
+  width: 30%;
+  height: 30%;
   border-radius: 50%;
-  background: rgba(15, 23, 42, 0.34);
+  background: var(--sq-hint-move);
+  border: 2px solid var(--sq-hint-move-border);
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.25);
   pointer-events: none;
   z-index: 3;
 }
@@ -903,9 +941,10 @@ textarea {
 .square.hint-capture::after {
   content: "";
   position: absolute;
-  inset: 6%;
+  inset: 5%;
   border-radius: 50%;
-  border: 5px solid rgba(15, 23, 42, 0.36);
+  border: 4px solid var(--sq-hint-capture);
+  box-shadow: inset 0 0 0 1.5px var(--sq-hint-move-border), 0 0 0 1.5px var(--sq-hint-move-border);
   pointer-events: none;
   z-index: 3;
 }
