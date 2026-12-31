@@ -28,6 +28,7 @@ import {
   registerCardHooks,
 } from "./engine/cards.js";
 import {
+  VICTORY_CARD_POOL,
   assignVictoryCards,
   checkVictoryCards,
   dealVictoryCards,
@@ -55,6 +56,7 @@ const els = {
   p2pPill: document.getElementById("p2p-pill"),
   pwaStatus: document.getElementById("pwa-status"),
   btnInstall: document.getElementById("btn-install"),
+  btnAllCards: document.getElementById("btn-all-cards"),
   playerTop: document.getElementById("player-top"),
   playerBottom: document.getElementById("player-bottom"),
   nameTop: document.getElementById("name-top"),
@@ -157,6 +159,13 @@ const els = {
   btnDeckCancel: document.getElementById("btn-deck-cancel"),
   btnDeckRandom: document.getElementById("btn-deck-random"),
   btnDeckConfirm: document.getElementById("btn-deck-confirm"),
+  modalCatalog: document.getElementById("modal-catalog"),
+  catalogCount: document.getElementById("catalog-count"),
+  catalogSearch: document.getElementById("catalog-search"),
+  catalogFilters: document.getElementById("catalog-filters"),
+  catalogGrid: document.getElementById("catalog-grid"),
+  catalogPoolInfo: document.getElementById("catalog-pool-info"),
+  btnCatalogClose: document.getElementById("btn-catalog-close"),
   toast: document.getElementById("toast"),
 };
 
@@ -301,11 +310,14 @@ function initClocks(timeControlKey) {
 function persistGame() {
   saveGame({
     initialFen,
-    uciMoves: state.moves.map((m) => m.uci),
+    uciMoves: state.moves.filter((m) => !m.isCard && m.uci && m.uci.length >= 4).map((m) => m.uci),
     gameConfig,
     flipped,
     clocks: clocks ? { w: clocks.w, b: clocks.b, inc: clocks.inc } : null,
     manualEnd,
+    tools: state.tools,
+    victoryCards: state.victoryCards,
+    victoryStats: state.victoryStats,
   });
 }
 
@@ -331,6 +343,30 @@ function restoreGame() {
     if (gameConfig.mode === "p2p") {
       // Never restore a disconnected P2P session as active across reloads
       gameConfig.mode = "local";
+    }
+    // Restore or initialize Spezial-Karten
+    if (saved.tools && (saved.tools.w?.length || saved.tools.b?.length)) {
+      state.tools = saved.tools;
+    } else if (gameConfig.cardDifficulty !== "classic" || gameConfig.crazyMode) {
+      state = assignDecks(
+        state,
+        dealDeckForConfig(gameConfig.cardDifficulty, gameConfig.crazyMode),
+        dealDeckForConfig(gameConfig.cardDifficulty, gameConfig.crazyMode)
+      );
+    }
+    // Restore or initialize Gewinnkarten
+    if (saved.victoryCards && (saved.victoryCards.w?.length || saved.victoryCards.b?.length)) {
+      state.victoryCards = saved.victoryCards;
+    } else if (gameConfig.victoryMode) {
+      if (gameConfig.victoryShared) {
+        const shared = dealVictoryCards(3);
+        state = assignVictoryCards(state, shared, shared);
+      } else {
+        state = assignVictoryCards(state, dealVictoryCards(3), dealVictoryCards(3));
+      }
+    }
+    if (saved.victoryStats) {
+      state.victoryStats = saved.victoryStats;
     }
     flipped = Boolean(saved.flipped);
     manualEnd = saved.manualEnd || null;
@@ -1589,6 +1625,99 @@ function bindControls() {
       deckPickerSession = null;
       els.modalDeck.classList.remove("open");
     }
+    if (e.key === "Escape" && els.modalCatalog.classList.contains("open")) {
+      els.modalCatalog.classList.remove("open");
+    }
+  });
+
+  // All Cards Catalog Modal (read-only)
+  const CATALOG_CATEGORIES = ["Alle", "Gewinnkarten", ...CARD_CATEGORIES.filter((c) => c !== "Alle")];
+  let catalogCategory = "Alle";
+  let catalogQuery = "";
+
+  function renderCatalogFilters() {
+    els.catalogFilters.innerHTML = "";
+    for (const cat of CATALOG_CATEGORIES) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      const extraCls =
+        cat === "Crazy" ? " chip-crazy" : cat === "Gewinnkarten" ? " chip-victory" : "";
+      chip.className = `filter-chip${extraCls}${catalogCategory === cat ? " active" : ""}`;
+      chip.textContent = cat;
+      chip.addEventListener("click", () => {
+        catalogCategory = cat;
+        renderCatalogFilters();
+        renderCatalogGrid();
+      });
+      els.catalogFilters.appendChild(chip);
+    }
+  }
+
+  function renderCatalogGrid() {
+    const q = catalogQuery.trim().toLowerCase();
+    const allItems = [
+      ...CARD_POOL.map((c) => ({ ...c, isVictory: false })),
+      ...VICTORY_CARD_POOL.map((v) => ({
+        id: v.id,
+        name: v.name,
+        icon: v.icon,
+        category: "Gewinnkarten",
+        conditionText: "Alternatives Siegziel",
+        description: v.description,
+        isVictory: true,
+      })),
+    ];
+
+    const filtered = allItems.filter((item) => {
+      if (catalogCategory !== "Alle" && item.category !== catalogCategory) return false;
+      if (q) {
+        const hay = `${item.name} ${item.description} ${item.conditionText} ${item.category}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    els.catalogCount.textContent = `${allItems.length} Karten`;
+    els.catalogPoolInfo.textContent = `${filtered.length} von ${allItems.length} Karten`;
+    els.catalogGrid.innerHTML = "";
+
+    for (const item of filtered) {
+      const el = document.createElement("div");
+      const cls = item.isVictory
+        ? "deck-card card-victory"
+        : item.category === "Crazy"
+        ? "deck-card card-crazy"
+        : "deck-card";
+      el.className = cls;
+      el.innerHTML = `
+        <div class="deck-card-head"><span>${item.icon}</span><span>${item.name}</span></div>
+        <div class="deck-card-cond">${item.category} · ${item.conditionText}</div>
+        <div class="deck-card-desc">${item.description}</div>
+      `;
+      els.catalogGrid.appendChild(el);
+    }
+  }
+
+  els.btnAllCards.addEventListener("click", () => {
+    catalogCategory = "Alle";
+    catalogQuery = "";
+    els.catalogSearch.value = "";
+    renderCatalogFilters();
+    renderCatalogGrid();
+    els.modalCatalog.classList.add("open");
+  });
+
+  els.catalogSearch.addEventListener("input", () => {
+    catalogQuery = els.catalogSearch.value;
+    renderCatalogGrid();
+  });
+
+  els.btnCatalogClose.addEventListener("click", () => {
+    els.modalCatalog.classList.remove("open");
+  });
+
+  els.modalCatalog.addEventListener("click", (e) => {
+    if (e.target === els.modalCatalog) els.modalCatalog.classList.remove("open");
   });
 
   els.btnDeckRandom.addEventListener("click", () => {

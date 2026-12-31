@@ -71,9 +71,9 @@ textarea {
 }
 
 .app-shell {
-  max-width: 1180px;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 14px 16px 28px;
+  padding: max(12px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -350,6 +350,27 @@ textarea {
   box-shadow: 0 0 0 2px #fff, 0 0 14px rgba(168, 85, 247, 0.55);
 }
 
+.filter-chip.chip-victory {
+  color: #fef08a;
+  border-color: rgba(250, 204, 21, 0.5);
+  background: rgba(234, 179, 8, 0.16);
+}
+
+.filter-chip.chip-victory.active {
+  background: rgba(234, 179, 8, 0.3);
+  border-color: #facc15;
+  color: #fff;
+}
+
+.deck-card.card-victory {
+  border-color: rgba(250, 204, 21, 0.5);
+  background: linear-gradient(155deg, rgba(38, 32, 16, 0.92), rgba(24, 24, 32, 0.95));
+}
+
+.deck-card.card-victory .deck-card-cond {
+  color: #facc15;
+}
+
 .deck-card.card-crazy,
 .card-btn.card-crazy {
   border: 2px solid transparent;
@@ -378,19 +399,44 @@ textarea {
   color: #fff;
 }
 
-/* Main Workspace Layout */
+/* Main Workspace Layout (default = iPad Landscape 1024px–1359px) */
 .workspace {
   display: grid;
-  grid-template-columns: minmax(280px, 600px) minmax(280px, 1fr);
-  gap: 18px;
+  grid-template-columns: minmax(420px, min(70dvh, 640px)) minmax(310px, 1fr);
+  grid-template-areas:
+    "board controls"
+    "board cards";
+  gap: 16px;
   align-items: start;
   justify-content: center;
 }
 
+.cards-column {
+  grid-area: cards;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
 .board-column {
+  grid-area: board;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+}
+
+.controls-column {
+  grid-area: controls;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.btn-span-full {
+  grid-column: 1 / -1;
 }
 
 /* Player Bars */
@@ -1117,16 +1163,22 @@ textarea {
   padding-right: 4px;
 }
 
+.cards-column::-webkit-scrollbar,
+.controls-column::-webkit-scrollbar,
 .move-list::-webkit-scrollbar,
 .deck-grid::-webkit-scrollbar {
   width: 8px;
 }
 
+.cards-column::-webkit-scrollbar-track,
+.controls-column::-webkit-scrollbar-track,
 .move-list::-webkit-scrollbar-track,
 .deck-grid::-webkit-scrollbar-track {
   background: transparent;
 }
 
+.cards-column::-webkit-scrollbar-thumb,
+.controls-column::-webkit-scrollbar-thumb,
 .move-list::-webkit-scrollbar-thumb,
 .deck-grid::-webkit-scrollbar-thumb {
   background: rgba(148, 163, 184, 0.32);
@@ -1135,6 +1187,8 @@ textarea {
   background-clip: padding-box;
 }
 
+.cards-column::-webkit-scrollbar-thumb:hover,
+.controls-column::-webkit-scrollbar-thumb:hover,
 .move-list::-webkit-scrollbar-thumb:hover,
 .deck-grid::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.55);
@@ -1405,32 +1459,106 @@ textarea {
   transform: translateX(-50%) translateY(0);
 }
 
-@media (max-width: 900px) {
-  .workspace {
-    grid-template-columns: 1fr;
+/* Full-HD Desktop (3-column balanced cockpit) */
+@media (min-width: 1360px) {
+  .app-shell {
+    max-width: 1680px;
+    padding: 16px 24px 18px;
+    gap: 16px;
   }
 
-  .board-frame {
-    max-width: 560px;
+  .workspace {
+    grid-template-columns: minmax(310px, 380px) minmax(520px, min(72dvh, 740px)) minmax(310px, 360px);
+    grid-template-areas: "cards board controls";
+    gap: 22px;
+    align-items: start;
+  }
+
+  .cards-column,
+  .controls-column {
+    max-height: calc(100dvh - 96px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+    padding-right: 4px;
+  }
+}
+
+/* iPad Portrait (700px–1023px): centered board + 2-column panels below */
+@media (max-width: 1023px) and (min-width: 700px) {
+  .workspace {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "board board"
+      "cards controls";
+    gap: 14px;
+  }
+
+  .board-column {
+    width: 100%;
+    max-width: 620px;
     margin: 0 auto;
   }
 }
 
-@media (max-width: 480px) {
+/* Pixel 10 & Mobile (<= 699px) */
+@media (max-width: 699px) {
   .app-shell {
-    padding: 10px 10px 22px;
+    padding: max(8px, env(safe-area-inset-top)) 10px max(18px, env(safe-area-inset-bottom));
     gap: 10px;
   }
 
   .topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
     padding: 8px 10px;
   }
 
-  .btn-grid {
-    grid-template-columns: 1fr 1fr;
+  .brand {
+    justify-content: flex-start;
+  }
+
+  .topbar-actions {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .workspace {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "board"
+      "controls"
+      "cards";
+    gap: 12px;
+  }
+
+  .board-frame {
+    max-width: 100%;
+  }
+
+  .btn {
+    min-height: 40px;
   }
 
   .coord {
-    font-size: 0.6rem;
+    font-size: 0.58rem;
+  }
+
+  .modal.modal-deck {
+    width: 96vw;
+    max-height: 92dvh;
+    padding: 14px;
+  }
+
+  .deck-grid {
+    grid-template-columns: repeat(2, 1fr);
+    max-height: 50dvh;
+  }
+}
+
+@media (max-width: 380px) {
+  .deck-grid {
+    grid-template-columns: 1fr;
   }
 }

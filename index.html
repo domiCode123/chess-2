@@ -18,10 +18,11 @@
           <img src="./icons/icon.svg" alt="Chess 2 Logo" class="brand-icon" />
           <div class="brand-title">
             <span>Chess 2</span>
-            <span class="badge-classic">Klassik-Basis</span>
+            <span class="badge-classic">PWA</span>
           </div>
         </div>
         <div class="topbar-actions">
+          <button id="btn-all-cards" class="btn btn-sm" type="button">🃏 Alle Karten</button>
           <span id="victory-pill" class="status-pill victory" hidden>🏆 Gewinnkarten</span>
           <span id="crazy-pill" class="status-pill crazy" hidden>🌈 Crazy</span>
           <span id="p2p-pill" class="status-pill p2p" hidden>P2P verbunden</span>
@@ -31,6 +32,44 @@
       </header>
 
       <main class="workspace">
+        <aside class="cards-column" aria-label="Karten und Ziele">
+          <section id="panel-victory" class="panel panel-victory" aria-label="Alternative Gewinnkarten" hidden>
+            <div class="panel-header">
+              <h2 class="panel-title">Gewinnkarten</h2>
+              <span id="victory-badge" class="badge-victory">Geheim · 3 Ziele</span>
+            </div>
+            <div id="victory-hand" class="victory-hand"></div>
+            <div id="opponent-victory-section" class="opponent-cards-section" hidden>
+              <div class="opponent-section-title">👁 Gegner-Gewinnkarten</div>
+              <div id="opponent-victory-hand" class="victory-hand"></div>
+            </div>
+            <p class="tools-hint">
+              Erfülle <strong>1</strong> deiner 3 Ziele für den sofortigen Sieg!
+            </p>
+          </section>
+
+          <section id="panel-cards" class="panel" aria-label="Chess 2 Spezial-Tools">
+            <div class="panel-header">
+              <h2 class="panel-title">Spezial-Karten</h2>
+              <span id="opponent-cards-count" class="badge-classic">Gegner: 0</span>
+            </div>
+            <div id="card-target-banner" class="card-target-banner" hidden>
+              <span id="card-target-text">Ziel auf dem Brett wählen…</span>
+              <button id="btn-card-cancel" class="btn btn-sm" type="button">Abbrechen</button>
+            </div>
+            <div id="cards-hand" class="cards-hand">
+              <div class="move-empty">Keine Karten im Klassik-Modus.</div>
+            </div>
+            <div id="opponent-cards-section" class="opponent-cards-section" hidden>
+              <div class="opponent-section-title">👁 Gegner-Karten</div>
+              <div id="opponent-cards-hand" class="opponent-cards-hand"></div>
+            </div>
+            <p class="tools-hint" id="tools-hint">
+              Max. 1 Karte pro Zug. Einfach = 5, Normal = 4, Schwer = 3 Karten.
+            </p>
+          </section>
+        </aside>
+
         <section class="board-column" aria-label="Spielfeld">
           <div id="player-top" class="player-bar">
             <div class="player-meta">
@@ -72,8 +111,8 @@
           </div>
         </section>
 
-        <aside class="side-column">
-          <section class="panel" aria-label="Spielsteuerung">
+        <aside class="controls-column" aria-label="Steuerung und Verlauf">
+          <section id="panel-game" class="panel" aria-label="Spielsteuerung">
             <div class="panel-header">
               <h2 class="panel-title">Spiel</h2>
               <span id="mode-label" class="status-pill">Lokal (2 Spieler)</span>
@@ -83,14 +122,14 @@
               <button id="btn-p2p" class="btn btn-accent">Online (P2P)</button>
               <button id="btn-undo" class="btn">Zurücknehmen</button>
               <button id="btn-flip" class="btn">Brett drehen</button>
-              <button id="btn-fen" class="btn">FEN Export/Import</button>
-              <button id="btn-rematch" class="btn btn-primary" hidden>Revanche</button>
               <button id="btn-draw" class="btn">Remis</button>
               <button id="btn-resign" class="btn btn-danger">Aufgeben</button>
+              <button id="btn-fen" class="btn btn-span-full">FEN Export/Import</button>
+              <button id="btn-rematch" class="btn btn-primary btn-span-full" hidden>Revanche</button>
             </div>
           </section>
 
-          <section class="panel" aria-label="Zugverlauf">
+          <section id="panel-moves" class="panel" aria-label="Zugverlauf">
             <div class="panel-header">
               <h2 class="panel-title">Züge</h2>
               <span id="move-count" style="font-size:0.78rem;color:var(--text-muted)">0 Züge</span>
@@ -100,43 +139,7 @@
             </div>
           </section>
 
-          <section id="panel-victory" class="panel panel-victory" aria-label="Alternative Gewinnkarten" hidden>
-            <div class="panel-header">
-              <h2 class="panel-title">Gewinnkarten</h2>
-              <span id="victory-badge" class="badge-victory">Geheim · 3 Ziele</span>
-            </div>
-            <div id="victory-hand" class="victory-hand"></div>
-            <div id="opponent-victory-section" class="opponent-cards-section" hidden>
-              <div class="opponent-section-title">👁 Gegner-Gewinnkarten</div>
-              <div id="opponent-victory-hand" class="victory-hand"></div>
-            </div>
-            <p class="tools-hint">
-              Erfülle <strong>1</strong> deiner 3 Ziele für den sofortigen Sieg!
-            </p>
-          </section>
-
-          <section class="panel" aria-label="Chess 2 Spezial-Tools">
-            <div class="panel-header">
-              <h2 class="panel-title">Spezial-Karten</h2>
-              <span id="opponent-cards-count" class="badge-classic">Gegner: 0</span>
-            </div>
-            <div id="card-target-banner" class="card-target-banner" hidden>
-              <span id="card-target-text">Ziel auf dem Brett wählen…</span>
-              <button id="btn-card-cancel" class="btn btn-sm" type="button">Abbrechen</button>
-            </div>
-            <div id="cards-hand" class="cards-hand">
-              <div class="move-empty">Keine Karten im Klassik-Modus.</div>
-            </div>
-            <div id="opponent-cards-section" class="opponent-cards-section" hidden>
-              <div class="opponent-section-title">👁 Gegner-Karten</div>
-              <div id="opponent-cards-hand" class="opponent-cards-hand"></div>
-            </div>
-            <p class="tools-hint" id="tools-hint">
-              Max. 1 Karte pro Zug. Einfach = 5, Normal = 4, Schwer = 3 Karten.
-            </p>
-          </section>
-
-          <section class="panel" aria-label="Einstellungen">
+          <section id="panel-settings" class="panel" aria-label="Einstellungen">
             <div class="panel-header">
               <h2 class="panel-title">Einstellungen</h2>
             </div>
@@ -426,6 +429,25 @@
           <button id="btn-deck-cancel" class="btn" type="button">Abbrechen</button>
           <button id="btn-deck-random" class="btn" type="button">Zufällig füllen</button>
           <button id="btn-deck-confirm" class="btn btn-primary" type="button" disabled>Bestätigen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- All Cards Catalog Modal (read-only) -->
+    <div id="modal-catalog" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="catalog-title">
+      <div class="modal modal-deck">
+        <div class="panel-header">
+          <h2 id="catalog-title">Alle Karten (Karten-Übersicht)</h2>
+          <span id="catalog-count" class="badge-classic">212 Karten</span>
+        </div>
+        <div class="deck-toolbar">
+          <input id="catalog-search" class="deck-search" type="search" placeholder="Karte suchen (z. B. Wilder Westen, Zeitstopp, König des Hügels)…" />
+          <div id="catalog-filters" class="deck-filters"></div>
+        </div>
+        <div id="catalog-grid" class="deck-grid"></div>
+        <div class="modal-actions">
+          <span id="catalog-pool-info" style="margin-right:auto;font-size:0.78rem;color:var(--text-muted);align-self:center;">212 von 212 Karten</span>
+          <button id="btn-catalog-close" class="btn btn-primary" type="button">Schließen</button>
         </div>
       </div>
     </div>
