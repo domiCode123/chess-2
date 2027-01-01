@@ -1,15 +1,17 @@
 import { INITIAL_FEN, algToSq, sqToAlg } from "../src/engine/constants.js";
 import { createDefaultToolRegistry } from "../src/engine/hooks.js";
-import { createInitialState, loadFEN, toFEN } from "../src/engine/state.js";
+import { saveActions, replayActions } from "../src/engine/replay.js";
+import { createInitialState, getRepetitionKey, loadFEN, toFEN } from "../src/engine/state.js";
 import {
   applyMove,
+  evaluateGameStatus,
   findLegalMove,
   generateLegalMoves,
   isInsufficientMaterial,
   perft,
   undoMove,
 } from "../src/engine/rules.js";
-import { chooseBestAction, chooseBestMove } from "../src/engine/ai.js";
+import { chooseBestAction, chooseBestMove, chooseCardAction } from "../src/engine/ai.js";
 import {
   VICTORY_CARD_POOL,
   assignVictoryCards,
@@ -55,7 +57,216 @@ function playUCI(state, uciList) {
   return s;
 }
 
+function cardFixture(fen, w = [], b = []) {
+  const reg = createDefaultToolRegistry();
+  registerCardHooks(reg);
+  let state = assignDecks(loadFEN(fen), w, b);
+  const find = (uci) => findLegalMove(
+    state, algToSq(uci.slice(0, 2)), algToSq(uci.slice(2)), null, reg
+  );
+  return {
+    reg, find,
+    get state() { return state; },
+    ready(id) { return getCardStatus(state, state.turn, id).canUse; },
+    card(id, square) {
+      const payload = square ? { sq: algToSq(square) } : {};
+      state = playCard(state, state.turn, id, payload, reg);
+    },
+    move(uci) {
+      const move = find(uci);
+      assert(move, `Zug fehlt ${uci}`);
+      state = applyMove(state, move, reg);
+    },
+  };
+}
+
+const midgame = INITIAL_FEN.replace(/ 1$/, " 10");
+
 const tests = [
+  {
+    name: "Matt und Patt haben Vorrang vor Karten",
+    fn() {
+      for (const [fen, result] of [
+        ["k6R/8/1K6/8/8/8/8/8 b - - 0 7", "checkmate"],
+        ["k7/8/1QK5/8/8/8/8/8 b - - 0 7", "stalemate"],
+      ]) {
+        const g = cardFixture(fen, [], ["crazy_double_queen"]);
+        Object.assign(g.state, evaluateGameStatus(g.state, g.reg));
+        assertEq(g.state.status, result, result);
+        assert(!g.ready("crazy_double_queen"), "Karten gesperrt");
+      }
+    },
+  },
+  {
+    name: "Königssicherheit bei Geister-Sprung und Westwind",
+    fn() {
+      const jump = cardFixture("4k3/8/5B2/8/8/8/8/R3K3 w - - 0 6", ["knight_step"]);
+      jump.card("knight_step", "f6");
+      assert(jump.find("f6h7"), "Freier Sprung");
+      assert(!jump.find("f6e8"), "Kein Königsschlag");
+      const wind = cardFixture("k3r3/8/8/8/8/8/4P3/4K3 w - - 0 6", ["gravity_left"]);
+      assert(!wind.ready("gravity_left"), "Eigener König bliebe im Schach");
+    },
+  },
+  {
+    name: "En passant prüft Ziel, Schutz und Ablauf nach Zugkarte",
+    fn() {
+      const shield = cardFixture("4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 5", [], ["aegis_pawn"]);
+      shield.card("aegis_pawn", "d7");
+      shield.move("d7d5");
+      assert(!shield.find("e5d6"), "Bauer geschützt");
+      const wall = cardFixture("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 5", ["wall"]);
+      assert(wall.find("e5d6"), "Vor der Barriere möglich");
+      wall.card("wall", "d6");
+      assert(!wall.find("e5d6"), "Ziel blockiert");
+      const expired = cardFixture("4k3/2p5/8/3pP3/8/8/8/1N2K3 w - d6 0 5", ["knight_to_bishop"]);
+      expired.card("knight_to_bishop", "b1");
+      assertEq(expired.state.enPassant, -1, "Recht abgelaufen");
+      assert(!expired.find("c7d6"), "Kein Phantomschlag");
+    },
+  },
+  {
+    name: "Rochade prüft eingefrorene Türme und Barrieren",
+    fn() {
+      const ice = cardFixture("4k3/p7/8/8/8/8/8/4K2R b K - 0 5", [], ["freeze"]);
+      ice.card("freeze", "h1");
+      ice.move("a7a6");
+      assert(!ice.find("e1g1"), "Turm eingefroren");
+      const ring = cardFixture("4k3/8/8/8/8/8/8/4K2R w K - 0 5", ["crazy_fortress_ring"]);
+      assert(ring.find("e1g1"), "Vor Festungsring möglich");
+      ring.card("crazy_fortress_ring");
+      assert(!ring.find("e1g1"), "Barriere auf f1");
+    },
+  },
+  {
+    name: "Bauernsprint respektiert Frost und Umwandlungsreihe",
+    fn() {
+      const ice = cardFixture("4k3/p7/8/8/4P3/8/8/4K3 b - - 0 6", ["pawn_sprint"], ["freeze"]);
+      ice.card("freeze", "e4");
+      ice.move("a7a6");
+      assert(!ice.ready("pawn_sprint"), "Eingefroren");
+      const edge = cardFixture("7k/8/4P3/8/8/8/8/K7 w - - 0 6", ["pawn_sprint", "pos_sprint_2"]);
+      assert(!edge.ready("pawn_sprint") && !edge.ready("pos_sprint_2"), "Kein Bauer auf e8");
+    },
+  },
+  {
+    name: "Keine wirkungslosen Karten, Zeitboni ohne Uhr oder Tausch ohne Partner",
+    fn() {
+      const ids = ["king_bunker", "center_freeze", "shatter_shield", "cleanse", "clock_bonus"];
+      const g = cardFixture(midgame, ids);
+      g.state.hasClock = false;
+      for (const id of ids) assert(!g.ready(id), id);
+      const single = cardFixture("4k3/8/8/8/8/8/P7/4K3 w - - 0 6", ["pawn_swap"]);
+      assert(!single.ready("pawn_swap"), "Kein zweiter Bauer");
+    },
+  },
+  {
+    name: "Krönungs-Chaos ordnet jeder Dame den nächsten verfügbaren Springer zu",
+    fn() {
+      const g = cardFixture("4k3/8/8/8/8/8/8/N3K1NQ w - - 0 10", ["royal_swap_all"]);
+      g.card("royal_swap_all");
+      assertEq(g.state.board[algToSq("g1")].type, "q", "Nächster Springer");
+      const two = cardFixture("4k3/8/8/8/8/8/8/NQ2K1NQ w - - 0 10", ["royal_swap_all"]);
+      two.card("royal_swap_all");
+      for (const sq of ["a1", "g1"]) assertEq(two.state.board[algToSq(sq)].type, "q", sq);
+    },
+  },
+  {
+    name: "Keine dreifache Wiederholung mit aktiver Barriere",
+    fn() {
+      const g = cardFixture(midgame, ["iron_wall"]);
+      for (const uci of ["g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6"]) g.move(uci);
+      g.card("iron_wall", "e4");
+      g.move("f3g1");
+      g.move("f6g8");
+      assertEq(g.state.status, "playing", "Kein verfrühtes Remis");
+      const key = getRepetitionKey(g.state);
+      const fen = toFEN(g.state);
+      g.state.boardModifiers[algToSq("e4")].untilPly++;
+      assert(getRepetitionKey(g.state) !== key, "Restdauer zählt");
+      assertEq(toFEN(g.state), fen, "FEN bleibt unverändert");
+    },
+  },
+  {
+    name: "Schach und Umwandlung durch Zugkarten zählen für Gewinnkarten",
+    fn() {
+      const g = cardFixture("4k3/8/2N5/8/8/8/8/R3K3 w - - 0 6", ["knight_to_bishop"]);
+      g.state.victoryStats.checksGiven.w = 2;
+      g.state.victoryCards.w = ["triple_check"];
+      g.card("knight_to_bishop", "c6");
+      assertEq(g.state.status, "check", "Schach");
+      assertEq(checkVictoryCards(g.state)?.winner, "w", "Drittes Schach");
+      const promotion = cardFixture("7k/P7/8/8/8/8/8/K7 w - - 0 6", ["french_revolution"]);
+      promotion.state.victoryCards.w = ["promotion_glory"];
+      promotion.card("french_revolution");
+      assertEq(checkVictoryCards(promotion.state)?.winner, "w", "Krönungsmarsch");
+    },
+  },
+  {
+    name: "Karten-Nachrichten spielen alle Zufallsentscheidungen ohne neue Auslosung nach",
+    fn() {
+      for (const id of ["card_draw", "card_sabotage", "card_refresh", "crazy_triple_draw",
+                        "secret_jackpot", "queen_to_rook", "secret_time_warp", "coin_flip", "crazy_nuke"]) {
+        const g = cardFixture(midgame, [id, "shield", "wall"], ["freeze", "king_bunker"]);
+        g.state.tools.w[1].used = g.state.tools.w[2].used = true;
+        const initial = g.state;
+        g.card(id);
+        const payload = JSON.parse(JSON.stringify(g.state.lastMove.payload));
+        const random = Math.random;
+        try {
+          Math.random = () => { throw new Error("Erneute Auslosung bei " + id); };
+          const replay = playCard(initial, "w", id, payload, g.reg);
+          assertEq(JSON.stringify(replay.tools), JSON.stringify(g.state.tools), id);
+          assertEq(toFEN(replay), toFEN(g.state), id);
+        } finally {
+          Math.random = random;
+        }
+      }
+    },
+  },
+  {
+    name: "Speichern und Laden erhält Sonderzug, Zufallskarte und Undo mit Uhr",
+    fn() {
+      const g = cardFixture(midgame, ["boost_pawn_diag_free"], ["card_draw"]);
+      g.card("boost_pawn_diag_free", "e2");
+      g.move("e2d3");
+      g.card("card_draw");
+      g.state.history.at(-1).clocks = { w: 42000, b: 38000 };
+      const saved = JSON.parse(JSON.stringify({ initialFen: midgame, ...saveActions(g.state) }));
+      const restored = replayActions(saved, true, g.reg);
+      assertEq(toFEN(restored), toFEN(g.state), "Stellung nach Sonderzug");
+      assertEq(JSON.stringify(restored.tools), JSON.stringify(g.state.tools), "Beide Hände");
+      assertEq(restored.moves.length, 3, "Alle Aktionen");
+      assertEq(restored.moves[2].moveNumber, 10, "Gleiche Zugnummer");
+      assertEq(undoMove(restored).clocks.b, 38000, "Zeit vor Nachziehen");
+      const legacy = replayActions({ initialFen: INITIAL_FEN, uciMoves: ["e2e4"] }, false, g.reg);
+      assertEq(legacy.turn, "b", "Alter Spielstand");
+    },
+  },
+  {
+    name: "Extrazug gibt ein neues Kartenlimit",
+    fn() {
+      const g = cardFixture(midgame, ["extra_tempo", "card_draw"]);
+      g.card("extra_tempo");
+      assert(!g.ready("card_draw"), "Noch derselbe Zug");
+      g.move("g1f3");
+      assert(g.ready("card_draw"), "Extrazug");
+    },
+  },
+  {
+    name: "KI findet einen vorteilhaften Positionstausch",
+    fn() {
+      const g = cardFixture("4k3/8/8/8/3R4/8/8/N3K3 w - - 0 10", ["swap_allies"]);
+      const random = Math.random;
+      try {
+        Math.random = () => 0;
+        const action = chooseCardAction(g.state, "hard", g.reg);
+        assertEq(action?.cardId, "swap_allies", "Tausch gewählt");
+      } finally {
+        Math.random = random;
+      }
+    },
+  },
   {
     name: "FEN Round-Trip (Startposition)",
     fn() {
@@ -593,7 +804,8 @@ const tests = [
       s2 = playCard(s2, "w", "knight_to_bishop", { sq: algToSq("f3") }, reg);
       assertEq(s2.board[algToSq("f3")]?.type, "b", "Springer zu Läufer umgeschult");
 
-      let s3 = loadFEN("4k3/8/8/8/8/8/8/4K3 w - - 0 6");
+      // Keep the game live while testing the lock (bare kings draw immediately).
+      let s3 = loadFEN("4k3/8/8/8/8/8/P7/4K3 w - - 0 6");
       s3 = assignDecks(s3, ["card_lock"], ["card_draw"]);
       s3 = playCard(s3, "w", "card_lock", {}, reg);
       s3 = applyMove(s3, findLegalMove(s3, algToSq("e1"), algToSq("e2")), reg);

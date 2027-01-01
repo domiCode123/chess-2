@@ -1,4 +1,4 @@
-const CACHE_NAME = "chess2-v31";
+const CACHE_NAME = "chess2-v32";
 
 const ASSETS = [
   "./",
@@ -16,6 +16,7 @@ const ASSETS = [
   "./src/engine/constants.js",
   "./src/engine/hooks.js",
   "./src/engine/state.js",
+  "./src/engine/replay.js",
   "./src/engine/rules.js",
   "./src/engine/cards-catalog.js",
   "./src/engine/cards-catalog-extra.js",

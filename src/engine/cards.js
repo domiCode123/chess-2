@@ -7,8 +7,9 @@ import {
   sqToAlg,
   sqToRC,
 } from "./constants.js";
-import { cloneState, createSnapshot, getPositionKey, makePiece } from "./state.js";
+import { cloneState, createSnapshot, getRepetitionKey, makePiece } from "./state.js";
 import {
+  advancePly,
   evaluateGameStatus,
   findKing,
   isInCheck,
@@ -79,6 +80,14 @@ export function dealRandomCards(count, excludeIds = [], options = {}) {
     return true;
   }).map((c) => c.id);
 
+  if (options.drawn !== undefined) {
+    const ids = options.drawn;
+    if (!Array.isArray(ids) || ids.length !== Math.min(count, pool.length) ||
+        new Set(ids).size !== ids.length || !ids.every((id) => pool.includes(id))) {
+      throw new Error("Ungültige Kartenauswahl");
+    }
+    return ids;
+  }
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -98,7 +107,7 @@ export function dealDeckForConfig(cardDifficulty, crazyMode = false, options = {
   const crazyIds = crazyMode ? dealRandomCards(1, normalIds, { onlyCategory: "Crazy" }) : [];
   const deck = [...normalIds, ...crazyIds];
 
-  // Secret cards ONLY drop via random selection (default 5% = 1 in 20 games)
+  // Secret cards only drop via random selection.
   if (options.allowSecret && (count > 0 || crazyMode)) {
     const chance =
       typeof options.secretChance === "number" ? options.secretChance : SECRET_DROP_CHANCE;
@@ -122,6 +131,7 @@ export function assignDecks(state, whiteIds = [], blackIds = []) {
     w: whiteIds.map((id) => ({ id, used: false })),
     b: blackIds.map((id) => ({ id, used: false })),
   };
+  if (!next.moves.length) next.positionCounts = { [getRepetitionKey(next)]: 1 };
   return next;
 }
 
@@ -307,7 +317,7 @@ export function getValidCardTargets(state, color, cardId, firstSq = -1) {
   } else if (rule.type === "boost") {
     for (let sq = 0; sq < 64; sq++) {
       const p = board[sq];
-      if (!p || p.color !== color) continue;
+      if (!p || p.color !== color || p.meta?.frozenUntilPly > state.ply) continue;
       if (rule.pieces && !rule.pieces.includes(p.type)) continue;
       targets.push(sq);
     }
@@ -317,7 +327,8 @@ export function getValidCardTargets(state, color, cardId, firstSq = -1) {
       const p = board[sq];
       if (!p || p.color !== color || p.type !== PIECES.PAWN) continue;
       const { r, c } = sqToRC(sq);
-      if (r < 2 || r > 5) continue;
+      if (r < 2 || r > 5 || p.meta?.frozenUntilPly > state.ply) continue;
+      if (r + dir * 2 === 0 || r + dir * 2 === 7) continue;
       const mid = rcToSq(r + dir, c);
       const dest = rcToSq(r + dir * 2, c);
       if (mid === -1 || dest === -1) continue;
@@ -331,16 +342,17 @@ export function getValidCardTargets(state, color, cardId, firstSq = -1) {
     for (let sq = 0; sq < 64; sq++) {
       const p = board[sq];
       if (!p || p.color !== color || p.type === PIECES.KING) continue;
+      if (p.meta?.frozenUntilPly > state.ply) continue;
       if (rule.onlyTypes && !rule.onlyTypes.includes(p.type)) continue;
       const { r } = sqToRC(sq);
       if (p.type === PIECES.PAWN && (r === 0 || r === 7)) continue;
       candidates.push(sq);
     }
     if (firstSq === -1) {
-      if (rule.requireType) {
-        return candidates.filter((sq) => board[sq].type === rule.requireType);
-      }
-      return candidates;
+      return candidates.filter((sq) =>
+        (!rule.requireType || board[sq].type === rule.requireType) &&
+        getValidCardTargets(state, color, cardId, sq).length > 0
+      );
     }
     if (!candidates.includes(firstSq)) return [];
     const p1 = board[firstSq];
@@ -362,7 +374,7 @@ export function getValidCardTargets(state, color, cardId, firstSq = -1) {
   } else if (rule.type === "piece_home") {
     for (let sq = 0; sq < 64; sq++) {
       const p = board[sq];
-      if (!p || p.color !== color || p.type !== rule.pieceType) continue;
+      if (!p || p.color !== color || p.type !== rule.pieceType || p.meta?.frozenUntilPly > state.ply) continue;
       const res = computeHomeReturn(state, rule.pieceType, { color, onlySq: sq });
       if (res.moved > 0) {
         const kingSq = findKing(res.board, color);
@@ -377,6 +389,7 @@ export function getValidCardTargets(state, color, cardId, firstSq = -1) {
     for (let sq = 0; sq < 64; sq++) {
       const p = board[sq];
       if (!p || p.color !== targetColor || p.type === PIECES.KING) continue;
+      if (targetColor === color && p.meta?.frozenUntilPly > state.ply) continue;
       if (rule.pieces && !rule.pieces.includes(p.type)) continue;
       const { r, c } = sqToRC(sq);
       const dest =
@@ -426,6 +439,9 @@ export function getValidCardTargets(state, color, cardId, firstSq = -1) {
       const p = board[sq];
       if (!p || p.color !== enemy) continue;
       if (p.type === PIECES.KNIGHT || p.type === PIECES.BISHOP) {
+        if (wouldLeaveKingInCheck(state, color, (b) => {
+          b[sq] = makePiece(PIECES.PAWN, enemy, p.meta, p.id);
+        })) continue;
         targets.push(sq);
       }
     }
@@ -474,7 +490,7 @@ export function getValidCardTargets(state, color, cardId, firstSq = -1) {
       if (!p || p.color !== enemy) continue;
       if (p.type === PIECES.KING || p.type === PIECES.QUEEN) continue;
       if (p.meta?.shieldUntilPly > (state.ply || 0)) continue;
-      targets.push(sq);
+      if (!wouldLeaveKingInCheck(state, color, (b) => { b[sq] = null; })) targets.push(sq);
     }
   } else if (rule.type === "steal_piece") {
     for (let sq = 0; sq < 64; sq++) {
@@ -501,7 +517,9 @@ export function getValidCardTargets(state, color, cardId, firstSq = -1) {
       if (p.type !== PIECES.ROOK && p.type !== PIECES.BISHOP) continue;
       if (p.meta?.shieldUntilPly > (state.ply || 0)) continue;
       if ((sq >> 3) === 0 || (sq >> 3) === 7) continue;
-      targets.push(sq);
+      if (!wouldLeaveKingInCheck(state, color, (b) => {
+        b[sq] = makePiece(PIECES.PAWN, enemy, {}, p.id);
+      })) targets.push(sq);
     }
   } else if (rule.type === "secret_clone") {
     for (let sq = 0; sq < 64; sq++) {
@@ -515,7 +533,7 @@ export function getValidCardTargets(state, color, cardId, firstSq = -1) {
     if (kSq !== -1) {
       for (let sq = 0; sq < 64; sq++) {
         const p = board[sq];
-        if (!p || p.color !== color || p.type !== PIECES.ROOK) continue;
+        if (!p || p.color !== color || p.type !== PIECES.ROOK || p.meta?.frozenUntilPly > state.ply) continue;
         const leaves = wouldLeaveKingInCheck(state, color, (b) => {
           const tmp = b[kSq];
           b[kSq] = b[sq];
@@ -541,6 +559,9 @@ export function getCardStatus(state, color, cardId) {
   if (!def || !def.rule) return { canUse: false, reason: "Unbekannte Karte" };
   const rule = def.rule;
 
+  if (state.status !== "playing" && state.status !== "check") {
+    return { canUse: false, reason: "Partie beendet" };
+  }
   const hand = state.tools?.[color] || [];
   const entry = hand.find((c) => c.id === cardId);
   if (!entry) return { canUse: false, reason: "Nicht im Deck" };
@@ -576,6 +597,24 @@ export function getCardStatus(state, color, cardId) {
     return { canUse: false, reason: `Rückstand ≥ ${rule.minDeficit / 100}` };
   }
 
+  if (rule.type === "clock_bonus" && state.hasClock === false) {
+    return { canUse: false, reason: "Ohne Uhr" };
+  }
+
+  // Preview deterministic automatic effects without consuming a card or rolling dice.
+  if (rule.multi || (rule.type === "global_board" && rule.op !== "nuke") ||
+      ["secret_eclipse", "secret_void_wall", "secret_mirror_all", "french_revolution"].includes(rule.type)) {
+    const { next, endsTurn } = resolveCard(state, color, def, {});
+    if (endsTurn && isInCheck({ ...next, ply: state.ply + 1 }, color)) {
+      return { canUse: false, reason: "König wäre im Schach" };
+    }
+    if (JSON.stringify(next.board) === JSON.stringify(state.board) &&
+        JSON.stringify(next.boardModifiers) === JSON.stringify(state.boardModifiers)) {
+      return { canUse: false, reason: "Keine Wirkung" };
+    }
+    return { canUse: true, reason: "Bereit" };
+  }
+
   // Rule-specific checks
   if (rule.type === "global_home") {
     const res = computeHomeReturn(state, rule.pieceType);
@@ -587,62 +626,8 @@ export function getCardStatus(state, color, cardId) {
     return { canUse: true, reason: "Bereit" };
   }
 
-  if (rule.type === "french_revolution") {
-    const ply = state.ply || 0;
-    const hasQueen = state.board.some(
-      (p) => p && p.type === PIECES.QUEEN && !(p.meta?.shieldUntilPly > ply)
-    );
-    let canAdvancePawn = false;
-    if (!hasQueen) {
-      const dir = color === COLORS.WHITE ? -1 : 1;
-      for (let sq = 0; sq < 64 && !canAdvancePawn; sq++) {
-        const p = state.board[sq];
-        if (!p || p.color !== color || p.type !== PIECES.PAWN) continue;
-        if (p.meta?.frozenUntilPly > ply) continue;
-        const { r, c } = sqToRC(sq);
-        const destR = r + dir;
-        const dest = rcToSq(destR, c);
-        if (dest === -1 || state.board[dest] || isWallAt(state, dest)) continue;
-        const nextType = destR === 0 || destR === 7 ? PIECES.ROOK : PIECES.PAWN;
-        const leaves = wouldLeaveKingInCheck(state, color, (b) => {
-          b[dest] = makePiece(nextType, color, p.meta, p.id);
-          b[sq] = null;
-        });
-        if (!leaves) canAdvancePawn = true;
-      }
-    }
-    return hasQueen || canAdvancePawn
-      ? { canUse: true, reason: "Bereit" }
-      : { canUse: false, reason: "Keine Wirkung" };
-  }
-
-  if (rule.type === "global_board") {
-    if (rule.op === "demolish" || rule.op === "center_purge") {
-      const ply = state.ply || 0;
-      const hasWall = Object.keys(state.boardModifiers || {}).some((k) => {
-        const mod = state.boardModifiers[k];
-        if (!mod || mod.type !== "wall" || mod.untilPly <= ply) return false;
-        if (rule.op === "center_purge") return [27, 28, 35, 36].includes(Number(k));
-        return true;
-      });
-      return hasWall ? { canUse: true, reason: "Bereit" } : { canUse: false, reason: "Keine Barriere" };
-    }
-    if (rule.op === "supernova") {
-      const enemy = oppositeColor(color);
-      let hasTarget = false;
-      for (let r = 3; r <= 4; r++) {
-        for (let c = 0; c < 8; c++) {
-          const p = state.board[(r << 3) | c];
-          if (p && p.color === enemy && p.type === PIECES.PAWN) hasTarget = true;
-        }
-      }
-      return hasTarget ? { canUse: true, reason: "Bereit" } : { canUse: false, reason: "Keine gegn. Bauern in Mitte" };
-    }
-    if (rule.op === "nuke") {
-      const hasNonKing = state.board.some((p) => p && p.type !== PIECES.KING);
-      return hasNonKing ? { canUse: true, reason: "Bereit" } : { canUse: false, reason: "Keine Figuren" };
-    }
-    return { canUse: true, reason: "Bereit" };
+  if (rule.op === "nuke" && !state.board.some((p) => p && p.type !== PIECES.KING)) {
+    return { canUse: false, reason: "Keine Figuren" };
   }
 
   if (rule.type === "king_evac") {
@@ -712,25 +697,41 @@ function getKingEvacSquares(state, color) {
   return out;
 }
 
-export function playCard(state, color, cardId, payload = {}, toolRegistry = null) {
-  const statusCheck = getCardStatus(state, color, cardId);
-  if (!statusCheck.canUse) {
-    throw new Error(`Karte nicht spielbar: ${statusCheck.reason}`);
-  }
-  const def = getCardDef(cardId);
+function pickHandEntry(candidates, id) {
+  const entry = id === undefined
+    ? candidates[Math.floor(Math.random() * candidates.length)]
+    : candidates.find((c) => c.id === id);
+  if (!entry) throw new Error("Ungültige Kartenauswahl");
+  return entry;
+}
+
+function resolveCard(state, color, def, payload) {
+  const cardId = def.id;
+  const outcome = {};
   const rule = def.rule;
   const next = cloneState(state);
-  next.history.push(createSnapshot(state));
-
   // Mark card as used
   const entry = next.tools[color].find((c) => c.id === cardId);
   if (entry) entry.used = true;
   next.cardUsedThisTurn = true;
 
+  function draw(count, crazy = false) {
+    const key = crazy ? "crazy" : "drawn";
+    const ids = dealRandomCards(count, next.tools[color].map((c) => c.id), {
+      hasClock: next.hasClock,
+      opponentHasCards: next.tools[oppositeColor(color)].length > 0,
+      onlyCategory: crazy ? "Crazy" : null,
+      drawn: payload[key],
+    });
+    outcome[key] = ids;
+    for (const id of ids) next.tools[color].push({ id, used: false });
+    return ids;
+  }
+
   let logLabel = `${def.icon} ${def.name}`;
   const ply = next.ply || 0;
   const enemy = oppositeColor(color);
-  let endsTurn = def.kind === "move";
+  const endsTurn = def.kind === "move";
 
   if (rule.type === "global_home") {
     const res = computeHomeReturn(next, rule.pieceType);
@@ -793,12 +794,18 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
       }
     } else if (rule.op === "royal_swap_all") {
       for (const col of [COLORS.WHITE, COLORS.BLACK]) {
-        const qSq = next.board.findIndex((p) => p && p.color === col && p.type === PIECES.QUEEN);
-        const nSq = next.board.findIndex((p) => p && p.color === col && p.type === PIECES.KNIGHT);
-        if (qSq !== -1 && nSq !== -1) {
-          const tmp = next.board[qSq];
-          next.board[qSq] = next.board[nSq];
-          next.board[nSq] = tmp;
+        const queens = [];
+        const knights = new Set();
+        next.board.forEach((p, sq) => {
+          if (p?.color !== col) return;
+          if (p.type === PIECES.QUEEN) queens.push(sq);
+          if (p.type === PIECES.KNIGHT) knights.add(sq);
+        });
+        for (const queen of queens) {
+          if (!knights.size) break;
+          const [nearest] = [...knights].sort((a, b) => sqDistance(queen, a) - sqDistance(queen, b));
+          knights.delete(nearest);
+          [next.board[queen], next.board[nearest]] = [next.board[nearest], next.board[queen]];
         }
       }
     } else if (rule.op === "center_purge") {
@@ -929,7 +936,7 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
       }
       next.enPassant = -1;
       next.halfMoveClock = 0;
-      next._lastMutations = appliedMutations;
+      outcome.mutations = appliedMutations;
       logLabel += ` (${appliedMutations.length} verwandelt)`;
     }
   } else if (rule.type === "shield") {
@@ -1093,6 +1100,7 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
     logLabel += ` (${sqToAlg(sq)}→${sqToAlg(dest)})`;
   } else if (rule.type === "swap") {
     const { sq1, sq2 } = payload;
+    if (!Number.isInteger(sq1) || sq1 < 0 || sq1 >= 64) throw new Error("Ungültige erste Figur.");
     const valid2 = getValidCardTargets(state, color, cardId, sq1);
     if (!valid2.includes(sq2)) {
       throw new Error("Ungültige Ziele für Positionstausch.");
@@ -1158,12 +1166,7 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
     if (qSq === -1) throw new Error("Keine Dame gefunden.");
     const old = next.board[qSq];
     next.board[qSq] = makePiece(PIECES.ROOK, color, old.meta, old.id);
-    const extra = dealRandomCards(rule.drawCount || 2, next.tools[color].map((c) => c.id), {
-      includeCrazy: false,
-      hasClock: next.hasClock !== false,
-      opponentHasCards: (next.tools[oppositeColor(color)]?.length ?? 0) > 0,
-    });
-    for (const id of extra) next.tools[color].push({ id, used: false });
+    draw(rule.drawCount || 2);
   } else if (rule.type === "demote_enemy") {
     const sq = payload.sq;
     if (!getValidCardTargets(state, color, cardId).includes(sq)) {
@@ -1195,24 +1198,21 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
     next.extraTurnFor = color;
     next.extraTurnFilter = rule.filterPiece || null;
   } else if (rule.type === "draw") {
-    const extra = dealRandomCards(rule.count || 1, next.tools[color].map((c) => c.id), {
-      includeCrazy: false,
-      hasClock: next.hasClock !== false,
-      opponentHasCards: (next.tools[oppositeColor(color)]?.length ?? 0) > 0,
-    });
-    for (const id of extra) next.tools[color].push({ id, used: false });
+    const extra = draw(rule.count || 1);
     logLabel += ` (+${extra.length})`;
   } else if (rule.type === "refresh_one") {
     const used = next.tools[color].filter((c) => c.used && c.id !== cardId);
     if (used.length > 0) {
-      const pick = used[Math.floor(Math.random() * used.length)];
+      const pick = pickHandEntry(used, payload.affectedId);
+      outcome.affectedId = pick.id;
       pick.used = false;
       logLabel += ` (${getCardDef(pick.id)?.name || pick.id})`;
     }
   } else if (rule.type === "sabotage") {
     const oppUnused = next.tools[enemy].filter((c) => !c.used);
     if (oppUnused.length > 0) {
-      const victim = oppUnused[Math.floor(Math.random() * oppUnused.length)];
+      const victim = pickHandEntry(oppUnused, payload.affectedId);
+      outcome.affectedId = victim.id;
       victim.used = true;
     }
   } else if (rule.type === "card_lock") {
@@ -1269,12 +1269,7 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
       }
     }
   } else if (rule.type === "overdrive_draw") {
-    const extra = dealRandomCards(rule.count || 3, next.tools[color].map((c) => c.id), {
-      includeCrazy: false,
-      hasClock: next.hasClock !== false,
-      opponentHasCards: (next.tools[oppositeColor(color)]?.length ?? 0) > 0,
-    });
-    for (const id of extra) next.tools[color].push({ id, used: false });
+    const extra = draw(rule.count || 3);
     next.cardUsedThisTurn = false;
     logLabel += ` (+${extra.length} & frei)`;
   } else if (rule.type === "secret_eclipse") {
@@ -1313,12 +1308,7 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
   } else if (rule.type === "secret_time_warp") {
     next.extraTurnFor = color;
     next.extraTurnFilter = null;
-    const extra = dealRandomCards(1, next.tools[color].map((c) => c.id), {
-      includeCrazy: false,
-      hasClock: next.hasClock !== false,
-      opponentHasCards: (next.tools[oppositeColor(color)]?.length ?? 0) > 0,
-    });
-    for (const id of extra) next.tools[color].push({ id, used: false });
+    draw(1);
   } else if (rule.type === "secret_golden_pawn") {
     const sq = payload.sq;
     if (!getValidCardTargets(state, color, cardId).includes(sq)) {
@@ -1397,15 +1387,8 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
     next.board[sq] = tmp;
     logLabel += ` (${sqToAlg(kSq)}⇄${sqToAlg(sq)})`;
   } else if (rule.type === "secret_jackpot") {
-    const normals = dealRandomCards(2, next.tools[color].map((c) => c.id), {
-      includeCrazy: false,
-      hasClock: next.hasClock !== false,
-      opponentHasCards: (next.tools[oppositeColor(color)]?.length ?? 0) > 0,
-    });
-    const crazies = dealRandomCards(1, [...next.tools[color].map((c) => c.id), ...normals], { onlyCategory: "Crazy" });
-    for (const id of [...normals, ...crazies]) {
-      next.tools[color].push({ id, used: false });
-    }
+    const normals = draw(2);
+    const crazies = draw(1, true);
     next.cardUsedThisTurn = false;
     logLabel += ` (+${normals.length + crazies.length} & frei)`;
   } else if (rule.type === "waddles") {
@@ -1458,7 +1441,7 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
     for (const id of drawn) {
       next.tools[recipient].push({ id, used: false });
     }
-    next._lastCoinResult = { heads: isHeads, drawn };
+    outcome.coinResult = { heads: isHeads, drawn };
     logLabel += isHeads ? ` (Kopf: +${drawn.length})` : ` (Zahl: Gegner +${drawn.length})`;
   } else if (rule.type === "french_revolution") {
     let dethroned = 0;
@@ -1501,6 +1484,7 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
         if (!leaves) {
           next.board[dest] = makePiece(nextType, color, p.meta, p.id);
           next.board[sq] = null;
+          if (nextType !== PIECES.PAWN) next.victoryStats.promotions[color]++;
           advanced++;
         }
       }
@@ -1508,37 +1492,32 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
     logLabel += ` (${dethroned} Damen gestürzt, ${advanced} Bauern vor)`;
   }
 
+  return { next, logLabel, endsTurn, outcome };
+}
+
+export function playCard(state, color, cardId, payload = {}, toolRegistry = null) {
+  const statusCheck = getCardStatus(state, color, cardId);
+  if (!statusCheck.canUse) {
+    throw new Error(`Karte nicht spielbar: ${statusCheck.reason}`);
+  }
+  const { next, logLabel, endsTurn, outcome } = resolveCard(state, color, getCardDef(cardId), payload);
+  next.history.push(createSnapshot(state));
+  const enemy = oppositeColor(color);
+
+  if (findKing(next.board, color) < 0 || findKing(next.board, enemy) < 0) {
+    throw new Error("Beide Könige müssen auf dem Brett bleiben");
+  }
   if (endsTurn) {
+    next.enPassant = -1;
     if (color === COLORS.BLACK) next.fullMoveNumber += 1;
-    next.ply = ply + 1;
+    advancePly(next);
     next.turn = enemy;
     next.cardUsedThisTurn = false;
     next.extraTurnFor = null;
     next.extraTurnFilter = null;
-    for (const k of Object.keys(next.boardModifiers)) {
-      const mod = next.boardModifiers[k];
-      if (mod && mod.untilPly !== undefined && mod.untilPly <= next.ply) {
-        delete next.boardModifiers[k];
-      }
-    }
-    for (let i = 0; i < 64; i++) {
-      const p = next.board[i];
-      if (!p || !p.meta) continue;
-      if (p.meta.shieldUntilPly !== undefined && p.meta.shieldUntilPly <= next.ply) {
-        delete p.meta.shieldUntilPly;
-      }
-      if (p.meta.frozenUntilPly !== undefined && p.meta.frozenUntilPly <= next.ply) {
-        delete p.meta.frozenUntilPly;
-      }
-      if (p.meta.knightBoostPly !== undefined && p.meta.knightBoostPly < next.ply) {
-        delete p.meta.knightBoostPly;
-      }
-      if (p.meta.boostPly !== undefined && p.meta.boostPly < next.ply) {
-        delete p.meta.boostPly;
-        delete p.meta.boostType;
-      }
-    }
-    const key = getPositionKey(next);
+    if (isInCheck(next, color)) throw new Error("König wäre im Schach");
+    if (isInCheck(next, enemy)) next.victoryStats.checksGiven[color]++;
+    const key = getRepetitionKey(next);
     next.positionCounts[key] = (next.positionCounts[key] || 0) + 1;
   }
 
@@ -1551,18 +1530,14 @@ export function playCard(state, color, cardId, payload = {}, toolRegistry = null
     to: -1,
     color,
     isCard: true,
+    moveNumber: state.fullMoveNumber,
+    endsTurn,
+    ...outcome,
+    payload: { ...payload, ...outcome },
     cardId,
     san: logLabel,
     uci: `CARD:${cardId}`,
   };
-  if (next._lastMutations) {
-    moveRecord.mutations = next._lastMutations;
-    delete next._lastMutations;
-  }
-  if (next._lastCoinResult) {
-    moveRecord.coinResult = next._lastCoinResult;
-    delete next._lastCoinResult;
-  }
   next.lastMove = moveRecord;
   next.moves.push(moveRecord);
 
@@ -1595,7 +1570,7 @@ export function registerCardHooks(toolRegistry) {
   if (!toolRegistry) return;
   toolRegistry.registerTool({
     id: "chess2-cards",
-    name: "Chess 2 Karten-System (100 Karten)",
+    name: `Chess 2 Karten-System (${CARD_POOL.length} Karten)`,
     modifyLegalMoves(state, moves) {
       const ply = state.ply || 0;
       const color = state.turn;
@@ -1605,7 +1580,7 @@ export function registerCardHooks(toolRegistry) {
       let filtered = moves.filter((m) => {
         const mover = state.board[m.from];
         if (mover && mover.meta?.frozenUntilPly > ply) return false;
-        const target = state.board[m.to];
+        const target = state.board[m.enPassant ? m.enPassantCaptureSq : m.to];
         if (target && target.color === enemy && target.meta?.shieldUntilPly > ply) {
           return false;
         }
@@ -1636,7 +1611,7 @@ export function registerCardHooks(toolRegistry) {
           if (to === -1 || isWallAt(state, to)) continue;
           const target = state.board[to];
           if (spec.emptyOnly && target) continue;
-          if (target && target.color === color) continue;
+          if (target && (target.color === color || target.type === PIECES.KING)) continue;
           if (target && target.meta?.shieldUntilPly > ply) continue;
           if (p.type === PIECES.PAWN && ((to >> 3) === 0 || (to >> 3) === 7)) continue;
           if (filtered.some((m) => m.from === sq && m.to === to)) continue;
