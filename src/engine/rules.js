@@ -13,7 +13,7 @@ import {
 import {
   cloneState,
   createSnapshot,
-  getPositionKey,
+  getRepetitionKey,
   makePiece,
 } from "./state.js";
 
@@ -232,7 +232,10 @@ function generatePseudoMoves(state, color) {
               captured: target.type,
             });
           }
-        } else if (capSq === enPassant) {
+        } else if (capSq === enPassant && !target && !isWallAt(state, capSq) &&
+                   r === (color === COLORS.WHITE ? 3 : 4) &&
+                   board[rcToSq(r, c + dc)]?.type === PIECES.PAWN &&
+                   board[rcToSq(r, c + dc)].color === enemy) {
           moves.push({
             from: sq,
             to: capSq,
@@ -311,88 +314,25 @@ function generatePseudoMoves(state, color) {
         }
       }
 
-      // Castling
-      if (color === COLORS.WHITE && sq === 60) {
-        const inCheckNow = isSquareAttacked(board, 60, COLORS.BLACK);
-        if (!inCheckNow) {
-          if (
-            castling.wK &&
-            !board[61] &&
-            !board[62] &&
-            board[63] &&
-            board[63].type === PIECES.ROOK &&
-            board[63].color === COLORS.WHITE &&
-            !isSquareAttacked(board, 61, COLORS.BLACK) &&
-            !isSquareAttacked(board, 62, COLORS.BLACK)
-          ) {
-            moves.push({
-              from: 60,
-              to: 62,
-              piece: PIECES.KING,
-              color,
-              castle: "K",
-            });
+      // Both pieces move during castling. Check the entire rook path for walls.
+      const home = color === COLORS.WHITE ? 60 : 4;
+      if (sq === home && !isSquareAttacked(board, home, enemy, state)) {
+        for (const dir of [1, -1]) {
+          const side = dir === 1 ? "K" : "Q";
+          const rookSq = home + (dir === 1 ? 3 : -4);
+          const rook = board[rookSq];
+          if (!castling[color + side] || rook?.type !== PIECES.ROOK ||
+              rook.color !== color || rook.meta?.frozenUntilPly > state.ply) continue;
+          let clear = true;
+          for (let i = home + dir; i !== rookSq; i += dir) {
+            if (board[i] || isWallAt(state, i)) clear = false;
           }
-          if (
-            castling.wQ &&
-            !board[59] &&
-            !board[58] &&
-            !board[57] &&
-            board[56] &&
-            board[56].type === PIECES.ROOK &&
-            board[56].color === COLORS.WHITE &&
-            !isSquareAttacked(board, 59, COLORS.BLACK) &&
-            !isSquareAttacked(board, 58, COLORS.BLACK)
-          ) {
-            moves.push({
-              from: 60,
-              to: 58,
-              piece: PIECES.KING,
-              color,
-              castle: "Q",
-            });
-          }
-        }
-      } else if (color === COLORS.BLACK && sq === 4) {
-        const inCheckNow = isSquareAttacked(board, 4, COLORS.WHITE);
-        if (!inCheckNow) {
-          if (
-            castling.bK &&
-            !board[5] &&
-            !board[6] &&
-            board[7] &&
-            board[7].type === PIECES.ROOK &&
-            board[7].color === COLORS.BLACK &&
-            !isSquareAttacked(board, 5, COLORS.WHITE) &&
-            !isSquareAttacked(board, 6, COLORS.WHITE)
-          ) {
-            moves.push({
-              from: 4,
-              to: 6,
-              piece: PIECES.KING,
-              color,
-              castle: "k",
-            });
-          }
-          if (
-            castling.bQ &&
-            !board[3] &&
-            !board[2] &&
-            !board[1] &&
-            board[0] &&
-            board[0].type === PIECES.ROOK &&
-            board[0].color === COLORS.BLACK &&
-            !isSquareAttacked(board, 3, COLORS.WHITE) &&
-            !isSquareAttacked(board, 2, COLORS.WHITE)
-          ) {
-            moves.push({
-              from: 4,
-              to: 2,
-              piece: PIECES.KING,
-              color,
-              castle: "q",
-            });
-          }
+          if (!clear || isSquareAttacked(board, home + dir, enemy, state) ||
+              isSquareAttacked(board, home + 2 * dir, enemy, state)) continue;
+          moves.push({
+            from: home, to: home + 2 * dir, piece: PIECES.KING, color,
+            castle: color === COLORS.WHITE ? side : side.toLowerCase(),
+          });
         }
       }
     }
@@ -435,7 +375,7 @@ export function leavesKingInCheck(board, move, color, state = null) {
 export function generateLegalMoves(state, toolRegistry = null) {
   const color = state.turn;
   const pseudo = generatePseudoMoves(state, color);
-  let legal = pseudo.filter((m) => !leavesKingInCheck(state.board, m, color, state));
+  let legal = pseudo.filter((m) => m.captured !== PIECES.KING && !leavesKingInCheck(state.board, m, color, state));
 
   if (toolRegistry && typeof toolRegistry.modifyLegalMoves === "function") {
     legal = toolRegistry.modifyLegalMoves(state, legal);
@@ -564,7 +504,7 @@ export function evaluateGameStatus(state, toolRegistry = null) {
     return { status: "draw_insufficient", winner: null };
   }
 
-  const key = getPositionKey(state);
+  const key = getRepetitionKey(state);
   if ((state.positionCounts[key] || 0) >= 3) {
     return { status: "draw_repetition", winner: null };
   }
@@ -574,6 +514,36 @@ export function evaluateGameStatus(state, toolRegistry = null) {
   }
 
   return { status: "playing", winner: null };
+}
+
+export function advancePly(next) {
+  // Advance ply and clean up expired card modifiers / piece meta
+  next.ply += 1;
+  if (next.boardModifiers) {
+    for (const k of Object.keys(next.boardModifiers)) {
+      const mod = next.boardModifiers[k];
+      if (mod && mod.untilPly !== undefined && mod.untilPly <= next.ply) {
+        delete next.boardModifiers[k];
+      }
+    }
+  }
+  for (let i = 0; i < 64; i++) {
+    const p = next.board[i];
+    if (!p || !p.meta) continue;
+    if (p.meta.shieldUntilPly !== undefined && p.meta.shieldUntilPly <= next.ply) {
+      delete p.meta.shieldUntilPly;
+    }
+    if (p.meta.frozenUntilPly !== undefined && p.meta.frozenUntilPly <= next.ply) {
+      delete p.meta.frozenUntilPly;
+    }
+    if (p.meta.knightBoostPly !== undefined && p.meta.knightBoostPly < next.ply) {
+      delete p.meta.knightBoostPly;
+    }
+    if (p.meta.boostPly !== undefined && p.meta.boostPly < next.ply) {
+      delete p.meta.boostPly;
+      delete p.meta.boostType;
+    }
+  }
 }
 
 export function applyMove(state, moveInput, toolRegistry = null, options = {}) {
@@ -599,6 +569,7 @@ export function applyMove(state, moveInput, toolRegistry = null, options = {}) {
 
   const enemy = oppositeColor(moving.color);
   let capturedPiece = next.board[move.to];
+  if (capturedPiece?.type === PIECES.KING) throw new Error("Könige dürfen nicht geschlagen werden.");
 
   next.board[move.from] = null;
 
@@ -684,33 +655,7 @@ export function applyMove(state, moveInput, toolRegistry = null, options = {}) {
     next.fullMoveNumber += 1;
   }
 
-  // Advance ply and clean up expired card modifiers / piece meta
-  next.ply = (state.ply || 0) + 1;
-  if (next.boardModifiers) {
-    for (const k of Object.keys(next.boardModifiers)) {
-      const mod = next.boardModifiers[k];
-      if (mod && mod.untilPly !== undefined && mod.untilPly <= next.ply) {
-        delete next.boardModifiers[k];
-      }
-    }
-  }
-  for (let i = 0; i < 64; i++) {
-    const p = next.board[i];
-    if (!p || !p.meta) continue;
-    if (p.meta.shieldUntilPly !== undefined && p.meta.shieldUntilPly <= next.ply) {
-      delete p.meta.shieldUntilPly;
-    }
-    if (p.meta.frozenUntilPly !== undefined && p.meta.frozenUntilPly <= next.ply) {
-      delete p.meta.frozenUntilPly;
-    }
-    if (p.meta.knightBoostPly !== undefined && p.meta.knightBoostPly < next.ply) {
-      delete p.meta.knightBoostPly;
-    }
-    if (p.meta.boostPly !== undefined && p.meta.boostPly < next.ply) {
-      delete p.meta.boostPly;
-      delete p.meta.boostType;
-    }
-  }
+  advancePly(next);
 
   // Handle Doppelzug (extraTurnFor): keeps turn on a quiet non-check move
   const matchesFilter =
@@ -726,7 +671,7 @@ export function applyMove(state, moveInput, toolRegistry = null, options = {}) {
   next.turn = keepTurn ? moving.color : enemy;
 
   // Repetition count
-  const key = getPositionKey(next);
+  const key = getRepetitionKey(next);
   next.positionCounts[key] = (next.positionCounts[key] || 0) + 1;
 
   // Run tool after-move hook if any
@@ -749,6 +694,7 @@ export function applyMove(state, moveInput, toolRegistry = null, options = {}) {
     const legalForSAN = preLegal || generateLegalMoves(state, toolRegistry);
     const san = buildSAN(state, move, legalForSAN, finalState);
     finalState.lastMove = {
+      moveNumber: state.fullMoveNumber,
       from: move.from,
       to: move.to,
       piece: move.piece,
@@ -763,6 +709,7 @@ export function applyMove(state, moveInput, toolRegistry = null, options = {}) {
     finalState.moves.push(finalState.lastMove);
   } else {
     finalState.lastMove = {
+      moveNumber: state.fullMoveNumber,
       from: move.from,
       to: move.to,
       piece: move.piece,

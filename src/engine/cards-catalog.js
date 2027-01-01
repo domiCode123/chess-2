@@ -415,7 +415,7 @@ const BASE_CARDS = [
   // =========================================================================
   card(
     "pawn_sprint", "Bauernsprint", "⚡", "Position", "move", "single_square",
-    "Bauer auf Reihe 3–6 frei",
+    "Freie Strecke bis vor die letzte Reihe",
     "Ein eigener Bauer sprintet 2 Felder vorwärts (beendet deinen Zug).",
     { type: "pawn_sprint" }
   ),

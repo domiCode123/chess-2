@@ -8,6 +8,7 @@ import {
   generateLegalMoves,
   undoMove,
 } from "./engine/rules.js";
+import { saveActions, replayActions } from "./engine/replay.js";
 import { chooseBestAction, getMaterialAdvantage } from "./engine/ai.js";
 import { loadPrefs, loadSavedGame, saveGame, savePrefs } from "./storage.js";
 import { soundEngine } from "./audio.js";
@@ -215,6 +216,7 @@ let p2p = null;
 let p2pConnected = false;
 let p2pRole = null; // "host" | "guest"
 let p2pPendingRequest = null; // "draw" | "rematch" | null
+let pendingDecks = null;
 let p2pLastOfferCode = "";
 let p2pHostSetup = {
   hostColor: COLORS.WHITE,
@@ -259,7 +261,7 @@ function isHumanTurn() {
     return state.turn === gameConfig.humanColor;
   }
   if (gameConfig.mode === "p2p") {
-    return p2pConnected && state.turn === gameConfig.humanColor;
+    return p2pConnected && !pendingDecks && state.turn === gameConfig.humanColor;
   }
   return true;
 }
@@ -282,30 +284,32 @@ function startClockTicker() {
   stopClockTicker();
   if (!clocks || isGameOver()) return;
   clocks.lastTick = performance.now();
-  clockTimerId = setInterval(() => {
-    if (!clocks || isGameOver() || state.moves.length === 0) return;
-    const now = performance.now();
-    const dt = now - clocks.lastTick;
-    clocks.lastTick = now;
-    const turn = state.turn;
-    clocks[turn] = Math.max(0, clocks[turn] - dt);
-    if (clocks[turn] === 0) {
-      manualEnd = {
-        status: "timeout",
-        winner: oppositeColor(turn),
-        label:
-          turn === COLORS.WHITE
-            ? "Zeit abgelaufen – Schwarz gewinnt!"
-            : "Zeit abgelaufen – Weiß gewinnt!",
-      };
-      stopClockTicker();
-      soundEngine.playGameOver();
-      persistGame();
-      renderAll();
-      return;
-    }
-    renderClocks();
-  }, 150);
+  clockTimerId = setInterval(updateClock, 150);
+}
+
+function updateClock() {
+  if (!clocks || isGameOver() || state.moves.length === 0) return;
+  const now = performance.now();
+  const dt = now - clocks.lastTick;
+  clocks.lastTick = now;
+  const turn = state.turn;
+  clocks[turn] = Math.max(0, clocks[turn] - dt);
+  if (clocks[turn] === 0) {
+    manualEnd = {
+      status: "timeout",
+      winner: oppositeColor(turn),
+      label:
+        turn === COLORS.WHITE
+          ? "Zeit abgelaufen – Schwarz gewinnt!"
+          : "Zeit abgelaufen – Weiß gewinnt!",
+    };
+    stopClockTicker();
+    soundEngine.playGameOver();
+    persistGame();
+    renderAll();
+    return;
+  }
+  renderClocks();
 }
 
 function hasClockForTimeControl(timeControlKey) {
@@ -329,16 +333,14 @@ function initClocks(timeControlKey) {
 }
 
 function persistGame() {
+  if (pendingDecks) return;
   saveGame({
     initialFen,
-    uciMoves: state.moves.filter((m) => !m.isCard && m.uci && m.uci.length >= 4).map((m) => m.uci),
+    ...saveActions(state),
     gameConfig,
     flipped,
     clocks: clocks ? { w: clocks.w, b: clocks.b, inc: clocks.inc } : null,
     manualEnd,
-    tools: state.tools,
-    victoryCards: state.victoryCards,
-    victoryStats: state.victoryStats,
   });
 }
 
@@ -346,15 +348,7 @@ function restoreGame() {
   const saved = loadSavedGame();
   if (!saved) return false;
   try {
-    let s = loadFEN(saved.initialFen);
-    for (const uci of saved.uciMoves) {
-      const from = algToSq(uci.slice(0, 2));
-      const to = algToSq(uci.slice(2, 4));
-      const promo = uci.length === 5 ? uci[4] : null;
-      const move = findLegalMove(s, from, to, promo, toolRegistry);
-      if (!move) break;
-      s = applyMove(s, move, toolRegistry);
-    }
+    const s = replayActions(saved, hasClockForTimeControl(saved.gameConfig?.timeControlKey), toolRegistry);
     initialFen = saved.initialFen;
     state = s;
     const st = evaluateGameStatus(state, toolRegistry);
@@ -364,39 +358,6 @@ function restoreGame() {
     if (gameConfig.mode === "p2p") {
       // Never restore a disconnected P2P session as active across reloads
       gameConfig.mode = "local";
-    }
-    // Restore or initialize Spezial-Karten
-    state.hasClock = hasClockForTimeControl(gameConfig.timeControlKey);
-    if (saved.tools && (saved.tools.w?.length || saved.tools.b?.length)) {
-      state.tools = saved.tools;
-    } else if (gameConfig.cardDifficulty !== "classic" || gameConfig.crazyMode) {
-      const hasClock = state.hasClock;
-      const aiNoCards = gameConfig.mode === "ai" && !gameConfig.aiUseCards;
-      state = assignDecks(
-        state,
-        dealDeckForConfig(gameConfig.cardDifficulty, gameConfig.crazyMode, {
-          hasClock,
-          opponentHasCards: !(aiNoCards && gameConfig.humanColor === COLORS.WHITE),
-        }),
-        dealDeckForConfig(gameConfig.cardDifficulty, gameConfig.crazyMode, {
-          hasClock,
-          opponentHasCards: !(aiNoCards && gameConfig.humanColor === COLORS.BLACK),
-        })
-      );
-    }
-    // Restore or initialize Gewinnkarten
-    if (saved.victoryCards && (saved.victoryCards.w?.length || saved.victoryCards.b?.length)) {
-      state.victoryCards = saved.victoryCards;
-    } else if (gameConfig.victoryMode) {
-      if (gameConfig.victoryShared) {
-        const shared = dealVictoryCards(3);
-        state = assignVictoryCards(state, shared, shared);
-      } else {
-        state = assignVictoryCards(state, dealVictoryCards(3), dealVictoryCards(3));
-      }
-    }
-    if (saved.victoryStats) {
-      state.victoryStats = saved.victoryStats;
     }
     flipped = Boolean(saved.flipped);
     manualEnd = saved.manualEnd || null;
@@ -413,6 +374,7 @@ function restoreGame() {
     }
     return true;
   } catch {
+    showToast("Gespeicherte Partie konnte nicht vollständig geladen werden.");
     return false;
   }
 }
@@ -517,53 +479,59 @@ function renderVictoryPanel() {
   }
 }
 
-function commitMove(move, options = {}) {
-  const fromRemote = options.fromRemote === true;
-  const prevTurn = state.turn;
-  const next = applyMove(state, move, toolRegistry);
-  if (!next) return;
-
-  if (clocks && state.moves.length > 0) {
-    clocks[prevTurn] += clocks.inc;
+// All three paths (board, card and AI) hand off the same clock, undo and UI state.
+function commitAction(next, options = {}) {
+  const actor = state.turn;
+  const move = next.lastMove;
+  const card = move.isCard ? getCardDef(move.cardId) : null;
+  if (clocks) {
+    if (!options.remoteClocks) updateClock();
+    if (isGameOver()) return;
+    next.history.at(-1).clocks = { w: clocks.w, b: clocks.b };
+    if (options.remoteClocks) {
+      clocks.w = options.remoteClocks.w;
+      clocks.b = options.remoteClocks.b;
+    } else {
+      if (card?.rule.type === "clock_bonus") clocks[actor] += (card.rule.seconds || 30) * 1000;
+      if (next.turn !== actor) clocks[actor] += clocks.inc;
+    }
     clocks.lastTick = performance.now();
-  } else if (clocks && state.moves.length === 0) {
-    clocks.lastTick = performance.now();
-    startClockTicker();
   }
 
   state = next;
-  if (options.remoteClocks && clocks) {
-    clocks.w = options.remoteClocks.w;
-    clocks.b = options.remoteClocks.b;
-    clocks.lastTick = performance.now();
+  if (card) {
+    soundEngine.playPromote();
+    playCardFX(els.board.parentElement, card, {
+      payload: move.payload, flipped, mutations: move.mutations, coinResult: move.coinResult,
+    });
+  } else {
+    playMoveSound(state, move);
   }
-  playMoveSound(state, move);
-
-  if (
-    gameConfig.mode === "local" &&
-    prefs.autoFlip &&
-    !isGameOver()
-  ) {
+  if (gameConfig.mode === "local" && prefs.autoFlip && !isGameOver()) {
     flipped = state.turn === COLORS.BLACK;
   }
+  if (isGameOver()) stopClockTicker();
+  checkAndHandleVictoryCards(actor);
 
-  if (isGameOver()) {
-    stopClockTicker();
-  }
-
-  checkAndHandleVictoryCards(prevTurn);
-
-  if (gameConfig.mode === "p2p" && !fromRemote && p2p && p2p.isOpen()) {
+  if (gameConfig.mode === "p2p" && !options.fromRemote && p2p?.isOpen()) {
     p2p.send({
-      type: "move",
-      uci: state.lastMove.uci,
+      ...(card ? { type: "card", cardId: move.cardId, payload: move.payload }
+               : { type: "move", uci: move.uci }),
       clocks: clocks ? { w: clocks.w, b: clocks.b } : null,
     });
   }
-
   persistGame();
   renderAll();
   maybeScheduleAI();
+}
+
+function commitMove(move, options = {}) {
+  const next = applyMove(state, move, toolRegistry);
+  if (!next) return;
+  if (state.extraTurnFor === state.turn && next.turn !== state.turn && next.status !== "checkmate" &&
+      !options.fromRemote && isHumanTurn() && !isGameOver() &&
+      !window.confirm("Mit diesem Zug verfällt dein Extrazug. Trotzdem ziehen?")) return;
+  commitAction(next, options);
 }
 
 function handleHumanMove(move) {
@@ -592,42 +560,24 @@ function handleAIActionResult(action) {
   }
 
   if (action.kind === "card" && action.cardId) {
+    let next;
     try {
       const def = getCardDef(action.cardId);
-      const next = playCard(
+      next = playCard(
         state,
         state.turn,
         action.cardId,
         action.payload || {},
         toolRegistry
       );
-      if (def?.rule?.type === "clock_bonus" && clocks) {
-        clocks[state.turn] += (def.rule.seconds || 30) * 1000;
-        clocks.lastTick = performance.now();
-      }
-      state = next;
-      soundEngine.playPromote();
-      if (def) {
-        showToast(`KI spielt: ${def.icon} ${def.name}`);
-        playCardFX(els.board.parentElement, def, {
-          payload: action.payload || {},
-          flipped,
-          mutations: next.lastMove?.mutations,
-          coinResult: next.lastMove?.coinResult,
-        });
-      }
-      if (isGameOver()) stopClockTicker();
-      checkAndHandleVictoryCards(state.lastMove?.color || null);
-      persistGame();
-      renderAll();
-      // If it was a bonus card, it's still the AI's turn to move!
-      if (!isGameOver() && state.turn !== gameConfig.humanColor) {
-        maybeScheduleAI();
-      }
-      return;
+      if (def) showToast(`KI spielt ${def.icon} ${def.name}`);
     } catch {
-      // Fallback to normal move if card failed
+      const fallback = chooseBestAction(state, gameConfig.difficulty, toolRegistry, { aiUseCards: false });
+      if (fallback?.move) commitMove(fallback.move);
+      return;
     }
+    commitAction(next);
+    return;
   }
 
   if (action.move) {
@@ -701,7 +651,7 @@ function openPromotionModal(promoMoves) {
     btn.innerHTML = getPieceSVG(pieceType, color);
     btn.addEventListener("click", () => {
       els.modalPromo.classList.remove("open");
-      commitMove(match);
+      handleHumanMove(match);
     });
     els.promoGrid.appendChild(btn);
   }
@@ -798,24 +748,31 @@ function renderPlayerBars() {
 
 function renderMoveList() {
   const moves = state.moves;
-  els.moveCount.textContent = `${moves.length} ${moves.length === 1 ? "Zug" : "Züge"}`;
-  if (moves.length === 0) {
-    els.moveList.innerHTML = `<div class="move-empty">Noch keine Züge gespielt.</div>`;
+  els.moveCount.textContent = `${state.ply} ${state.ply === 1 ? "Zug" : "Züge"}`;
+  if (!moves.length) {
+    els.moveList.innerHTML = '<div class="move-empty">Noch keine Züge gespielt.</div>';
     return;
   }
 
-  let html = "";
-  for (let i = 0; i < moves.length; i += 2) {
-    const moveNum = i / 2 + 1;
-    const w = moves[i];
-    const b = moves[i + 1];
-    const wLatest = i === moves.length - 1 ? " latest" : "";
-    const bLatest = i + 1 === moves.length - 1 ? " latest" : "";
-    html += `<div class="move-num">${moveNum}.</div>`;
-    html += `<div class="move-san${wLatest}">${w.san}</div>`;
-    html += `<div class="move-san${bLatest}">${b ? b.san : ""}</div>`;
+  const rows = new Map();
+  for (const move of moves) {
+    if (!rows.has(move.moveNumber)) rows.set(move.moveNumber, { w: [], b: [] });
+    rows.get(move.moveNumber)[move.color].push(move);
   }
-  els.moveList.innerHTML = html;
+  els.moveList.replaceChildren();
+  for (const [number, row] of rows) {
+    const label = document.createElement("div");
+    label.className = "move-num";
+    label.textContent = `${number}.`;
+    els.moveList.append(label);
+    for (const actions of [row.w, row.b]) {
+      const cell = document.createElement("div");
+      cell.className = "move-san";
+      if (actions.includes(state.lastMove)) cell.classList.add("latest");
+      cell.textContent = actions.map((m) => m.san).join("\n");
+      els.moveList.append(cell);
+    }
+  }
   els.moveList.scrollTop = els.moveList.scrollHeight;
 }
 
@@ -847,6 +804,8 @@ function renderStatus() {
   } else if (state.status === "draw_insufficient") {
     els.statusText.textContent = "Remis (Ungenügendes Material)";
     els.statusBanner.classList.add("gameover");
+  } else if (gameConfig.mode === "p2p" && pendingDecks && p2pConnected) {
+    els.statusText.textContent = "Warte auf Kartenauswahl…";
   } else if (state.status === "check") {
     els.statusText.textContent = `Schach! ${turnName} ist am Zug`;
     els.statusBanner.classList.add("check");
@@ -857,13 +816,16 @@ function renderStatus() {
     els.statusSub.textContent = "Neu verbinden über Online (P2P)";
   } else {
     els.statusText.textContent = `${turnName} ist am Zug`;
-    if (gameConfig.mode === "p2p") {
+    if (state.extraTurnFor && isHumanTurn()) {
+      els.statusSub.textContent = "Ruhiger Zug ohne Schach für den Extrazug";
+    } else if (gameConfig.mode === "p2p") {
       els.statusSub.textContent =
         state.turn === gameConfig.humanColor ? "Du bist dran" : "Warte auf Gegner…";
     } else if (state.moves.length === 0) {
       els.statusSub.textContent = "Klick oder Drag & Drop";
     }
   }
+  if (activeCardTarget && isHumanTurn()) els.statusSub.textContent = els.cardTargetText.textContent;
 }
 
 function openCardsOverlay() {
@@ -913,6 +875,7 @@ function updateCardsOverlayButton() {
 function cancelCardTargeting() {
   activeCardTarget = null;
   els.cardTargetBanner.hidden = true;
+  renderStatus();
   boardUI.clearCardTargetMode();
   renderCardsPanel();
 }
@@ -924,6 +887,10 @@ function getDisplayedHandColor() {
   return state.turn;
 }
 
+function turnCost(card) {
+  return card.kind === "move" ? "Beendet deinen Zug" : "Bonus · du ziehst noch";
+}
+
 function renderCardsPanel() {
   const myColor = getDisplayedHandColor();
   const oppColor = oppositeColor(myColor);
@@ -933,7 +900,9 @@ function renderCardsPanel() {
   els.opponentCardsCount.textContent = `Gegner: ${oppLeft}`;
 
   if (myCards.length === 0 && oppCards.length === 0) {
-    els.cardsHand.innerHTML = `<div class="move-empty">Keine Karten im Klassik-Modus.</div>`;
+    els.cardsHand.innerHTML = pendingDecks
+      ? '<div class="move-empty">Warte auf Kartenauswahl…</div>'
+      : '<div class="move-empty">Keine Karten im Klassik-Modus.</div>';
     els.opponentCardsSection.hidden = true;
     updateCardsOverlayButton();
     return;
@@ -969,6 +938,7 @@ function renderCardsPanel() {
           <span class="card-name">${def.name}</span>
           <span class="card-status-tag">${entry.used ? "Benutzt" : status.reason}</span>
         </div>
+        <strong class="card-cost">${turnCost(def)}</strong>
         <div class="card-desc">${def.description}</div>
       </div>
     `;
@@ -1011,35 +981,11 @@ function executeCardPlay(cardId, payload = {}, options = {}) {
   const fromRemote = options.fromRemote === true;
   const color = fromRemote ? oppositeColor(gameConfig.humanColor) : getDisplayedHandColor();
   try {
-    const def = getCardDef(cardId);
+    if (isGameOver() || (!fromRemote && !isHumanTurn())) return;
     const next = playCard(state, color, cardId, payload, toolRegistry);
-    if (def?.rule?.type === "clock_bonus" && clocks) {
-      clocks[color] += (def.rule.seconds || 30) * 1000;
-      clocks.lastTick = performance.now();
-    }
     closeCardsOverlay();
     cancelCardTargeting();
-    state = next;
-    soundEngine.playPromote();
-    if (def) {
-      playCardFX(els.board.parentElement, def, {
-        payload,
-        flipped,
-        mutations: next.lastMove?.mutations,
-        coinResult: next.lastMove?.coinResult,
-      });
-    }
-    if (isGameOver()) stopClockTicker();
-    checkAndHandleVictoryCards(color);
-    if (gameConfig.mode === "p2p" && !fromRemote && p2p && p2p.isOpen()) {
-      const syncPayload = { ...payload };
-      if (next.lastMove?.mutations) syncPayload.mutations = next.lastMove.mutations;
-      if (next.lastMove?.coinResult) syncPayload.coinResult = next.lastMove.coinResult;
-      p2p.send({ type: "card", cardId, payload: syncPayload });
-    }
-    persistGame();
-    renderAll();
-    maybeScheduleAI();
+    commitAction(next, options);
   } catch (err) {
     showToast(err.message || "Karte konnte nicht gespielt werden");
   }
@@ -1055,10 +1001,7 @@ function onCardClicked(cardId) {
     closeCardsOverlay();
     pendingConfirmCardId = cardId;
     els.cardConfirmTitle.innerHTML = `${renderCardIcon(def.icon)} ${def.name} wirklich benutzen?`;
-    els.cardConfirmType.textContent =
-      def.kind === "move"
-        ? "Zug-Karte · beendet deinen Zug"
-        : "Bonus-Karte · du bleibst dran";
+    els.cardConfirmType.textContent = turnCost(def);
     els.cardConfirmDesc.textContent = def.description;
     els.modalCardConfirm.classList.add("open");
     return;
@@ -1074,8 +1017,8 @@ function onCardClicked(cardId) {
   closeCardsOverlay();
   els.cardTargetText.textContent =
     def.targetMode === "two_own_pieces"
-      ? `${def.name}: 1. Figur wählen`
-      : `${def.name}: Ziel auf dem Brett wählen`;
+      ? `${def.name} · ${turnCost(def)} · 1. Figur wählen`
+      : `${def.name} · ${turnCost(def)} · Ziel auf dem Brett wählen`;
   els.cardTargetBanner.hidden = false;
 
   boardUI.setCardTargetMode({
@@ -1084,6 +1027,7 @@ function onCardClicked(cardId) {
     onSelectSquare: (sq) => handleCardTargetSquare(cardId, sq),
   });
   renderCardsPanel();
+  renderStatus();
 }
 
 function handleCardTargetSquare(cardId, sq) {
@@ -1104,7 +1048,8 @@ function handleCardTargetSquare(cardId, sq) {
         return;
       }
       activeCardTarget.firstSq = sq;
-      els.cardTargetText.textContent = `${def.name}: 2. Figur wählen`;
+      els.cardTargetText.textContent = `${def.name} · ${turnCost(def)} · 2. Figur wählen`;
+      renderStatus();
       boardUI.setCardTargetMode({
         squares: secondTargets,
         selectedFirstSq: sq,
@@ -1168,6 +1113,9 @@ function renderDeckPicker() {
   const q = query.trim().toLowerCase();
   const basePool = CARD_POOL.filter((c) => {
     if (c.category === "Secret") return false;
+    if (deckPickerSession.dealOptions.hasClock === false && c.rule.type === "clock_bonus") return false;
+    if (deckPickerSession.dealOptions.opponentHasCards === false &&
+        ["sabotage", "card_lock"].includes(c.rule.type)) return false;
     if (onlyCategory) return c.category === onlyCategory;
     if (excludeCrazy && c.category === "Crazy") return false;
     return true;
@@ -1193,6 +1141,7 @@ function renderDeckPicker() {
     btn.className = `deck-card${card.category === "Crazy" ? " card-crazy" : ""}${isSel ? " selected" : ""}`;
     btn.innerHTML = `
       <div class="deck-card-head"><span>${renderCardIcon(card.icon)}</span><span>${card.name}</span></div>
+      <strong class="card-cost">${turnCost(card)}</strong>
       <div class="deck-card-cond">${card.category} · ${card.conditionText}</div>
       <div class="deck-card-desc">${card.description}</div>
     `;
@@ -1314,7 +1263,15 @@ function showPendingRequest(kind, text) {
   els.p2pRequestBar.hidden = false;
 }
 
+function clearPendingDecks() {
+  if (!pendingDecks) return;
+  pendingDecks = null;
+  deckPickerSession = null;
+  els.modalDeck.classList.remove("open");
+}
+
 function disconnectP2P(silent = false) {
+  clearPendingDecks();
   clearPendingRequest();
   p2pConnected = false;
   p2pRole = null;
@@ -1355,7 +1312,11 @@ function startP2PMatch({
   whiteVictory = [],
   blackVictory = [],
 }) {
+  clearPendingDecks();
   const localColor = isHost ? hostColor : oppositeColor(hostColor);
+  const count = getCardCountForDifficulty(cardDifficulty);
+  const picking = cardSelection === "pick" && (count > 0 || crazyMode);
+  if (picking) pendingDecks = { w: null, b: null };
   cancelCardTargeting();
   clearPendingRequest();
   clearTimeout(aiTimerId);
@@ -1387,8 +1348,63 @@ function startP2PMatch({
   flipped = localColor === COLORS.BLACK;
   initClocks(timeControlKey);
   boardUI.clearSelection();
-  persistGame();
+  els.modalP2P.classList.remove("open");
+  if (picking) {
+    pickPlayerDeck(count, crazyMode, "Deine Spezial-Karten wählen", (picked) => {
+      p2p.send({ type: "deck_ready", color: localColor, cards: picked });
+      acceptDeck(localColor, picked);
+    }, { hasClock: state.hasClock, opponentHasCards: true });
+  } else {
+    persistGame();
+  }
   renderAll();
+}
+
+function acceptDeck(color, cards) {
+  if (!pendingDecks || pendingDecks[color]) return;
+  const count = getCardCountForDifficulty(gameConfig.cardDifficulty);
+  const crazy = Number(gameConfig.crazyMode);
+  if (cards.length !== count + crazy || new Set(cards).size !== cards.length ||
+      cards.some((id) => !getCardDef(id) || getCardDef(id).category === "Secret") ||
+      cards.filter((id) => getCardDef(id).category === "Crazy").length !== crazy) return;
+  pendingDecks[color] = cards;
+  if (pendingDecks.w && pendingDecks.b) {
+    state = assignDecks(state, pendingDecks.w, pendingDecks.b);
+    pendingDecks = null;
+    persistGame();
+  }
+  renderAll();
+}
+
+// The host deals exactly once per match, including rematches.
+function dealOnlineMatch() {
+  const { cardDifficulty, cardSelection, crazyMode, victoryMode, victoryShared,
+    revealOpponentCards, timeControlKey } = p2pHostSetup;
+  const dealHand = () => cardSelection === "pick" ? [] : dealDeckForConfig(cardDifficulty, crazyMode, {
+    allowSecret: !revealOpponentCards,
+    hasClock: hasClockForTimeControl(timeControlKey),
+    opponentHasCards: true,
+  });
+  const whiteVictory = victoryMode ? dealVictoryCards(3) : [];
+  const setup = {
+    ...p2pHostSetup,
+    fen: INITIAL_FEN,
+    whiteDeck: dealHand(),
+    blackDeck: dealHand(),
+    whiteVictory,
+    blackVictory: victoryMode && !victoryShared ? dealVictoryCards(3) : whiteVictory,
+  };
+  p2p.send({ type: "sync", ...setup });
+  startP2PMatch({ ...setup, isHost: true });
+}
+
+function startRematch() {
+  clearPendingRequest();
+  if (p2pRole === "host") {
+    p2pHostSetup.hostColor = oppositeColor(gameConfig.humanColor);
+    dealOnlineMatch();
+  }
+  showToast("Revanche mit getauschten Farben");
 }
 
 function handleP2PStateChange(nextState) {
@@ -1402,73 +1418,12 @@ function handleP2PStateChange(nextState) {
     p2pConnected = true;
     setP2PModalStatus("Verbunden! Spiel startet…", "connected");
     if (p2pRole === "host") {
-      const hostColor = p2pHostSetup.hostColor;
-      const timeControlKey = p2pHostSetup.timeControlKey;
-      const cardDifficulty = p2pHostSetup.cardDifficulty || "normal";
-      const cardSelection = p2pHostSetup.cardSelection || "random";
-      const crazyMode = Boolean(p2pHostSetup.crazyMode);
-      const victoryMode = Boolean(p2pHostSetup.victoryMode);
-      const victoryShared = Boolean(p2pHostSetup.victoryShared);
-      const revealOpponentCards = Boolean(p2pHostSetup.revealOpponentCards);
-      const count = getCardCountForDifficulty(cardDifficulty);
-      const allowSecret = cardSelection === "random" && !revealOpponentCards;
-      const dealOpts = { allowSecret, hasClock: hasClockForTimeControl(timeControlKey), opponentHasCards: true };
-      const whiteDeck =
-        cardSelection === "random"
-          ? dealDeckForConfig(cardDifficulty, crazyMode, dealOpts)
-          : [];
-      const blackDeck =
-        cardSelection === "random"
-          ? dealDeckForConfig(cardDifficulty, crazyMode, dealOpts)
-          : [];
-      const sharedVictory = victoryMode && victoryShared ? dealVictoryCards(3) : [];
-      const whiteVictory = victoryMode ? (victoryShared ? sharedVictory : dealVictoryCards(3)) : [];
-      const blackVictory = victoryMode ? (victoryShared ? sharedVictory : dealVictoryCards(3)) : [];
-      p2p.send({
-        type: "sync",
-        fen: INITIAL_FEN,
-        hostColor,
-        timeControlKey,
-        cardDifficulty,
-        cardSelection,
-        crazyMode,
-        victoryMode,
-        victoryShared,
-        revealOpponentCards,
-        whiteDeck,
-        blackDeck,
-        whiteVictory,
-        blackVictory,
-      });
-      startP2PMatch({
-        hostColor,
-        timeControlKey,
-        isHost: true,
-        cardDifficulty,
-        cardSelection,
-        crazyMode,
-        victoryMode,
-        victoryShared,
-        revealOpponentCards,
-        whiteDeck,
-        blackDeck,
-        whiteVictory,
-        blackVictory,
-      });
-      els.modalP2P.classList.remove("open");
-      if ((count > 0 || crazyMode) && cardSelection === "pick") {
-        pickPlayerDeck(count, crazyMode, `Deine Spezial-Karten wählen`, (picked) => {
-          const w = hostColor === COLORS.WHITE ? picked : state.tools.w.map((c) => c.id);
-          const b = hostColor === COLORS.BLACK ? picked : state.tools.b.map((c) => c.id);
-          state = assignDecks(state, w, b);
-          p2p.send({ type: "deck_ready", color: hostColor, cards: picked });
-          renderAll();
-        }, { hasClock: hasClockForTimeControl(timeControlKey), opponentHasCards: true });
-      }
+      dealOnlineMatch();
       showToast("P2P verbunden!");
     }
     renderAll();
   } else if (nextState === "disconnected") {
+    clearPendingDecks();
     const wasConnected = p2pConnected;
     p2pConnected = false;
     clearPendingRequest();
@@ -1480,58 +1435,26 @@ function handleP2PStateChange(nextState) {
   }
 }
 
+function canReceiveAction() {
+  return gameConfig.mode === "p2p" && p2pConnected && !pendingDecks &&
+    !isGameOver() && state.turn !== gameConfig.humanColor;
+}
+
 function handleP2PMessage(msg) {
   if (!msg || typeof msg !== "object") return;
 
   if (msg.type === "sync") {
-    const cardDifficulty = msg.cardDifficulty || "normal";
-    const cardSelection = msg.cardSelection || "random";
-    const crazyMode = Boolean(msg.crazyMode);
-    const victoryMode = Boolean(msg.victoryMode);
-    const victoryShared = Boolean(msg.victoryShared);
-    const revealOpponentCards = Boolean(msg.revealOpponentCards);
-    const hostColor = msg.hostColor || COLORS.WHITE;
-    const count = getCardCountForDifficulty(cardDifficulty);
-    startP2PMatch({
-      hostColor,
-      timeControlKey: msg.timeControlKey || "none",
-      isHost: false,
-      fen: msg.fen || INITIAL_FEN,
-      cardDifficulty,
-      cardSelection,
-      crazyMode,
-      victoryMode,
-      victoryShared,
-      revealOpponentCards,
-      whiteDeck: msg.whiteDeck || [],
-      blackDeck: msg.blackDeck || [],
-      whiteVictory: msg.whiteVictory || [],
-      blackVictory: msg.blackVictory || [],
-    });
-    els.modalP2P.classList.remove("open");
-    if ((count > 0 || crazyMode) && cardSelection === "pick") {
-      const myColor = oppositeColor(hostColor);
-      pickPlayerDeck(count, crazyMode, `Deine Spezial-Karten wählen`, (picked) => {
-        const w = myColor === COLORS.WHITE ? picked : state.tools.w.map((c) => c.id);
-        const b = myColor === COLORS.BLACK ? picked : state.tools.b.map((c) => c.id);
-        state = assignDecks(state, w, b);
-        p2p.send({ type: "deck_ready", color: myColor, cards: picked });
-        renderAll();
-      }, { hasClock: hasClockForTimeControl(msg.timeControlKey || "none"), opponentHasCards: true });
-    }
+    if (p2pRole !== "guest") return;
+    startP2PMatch({ ...msg, isHost: false });
     showToast("P2P verbunden!");
   } else if (msg.type === "deck_ready" && Array.isArray(msg.cards)) {
-    const oppColor = oppositeColor(gameConfig.humanColor);
-    const w = oppColor === COLORS.WHITE ? msg.cards : state.tools.w.map((c) => c.id);
-    const b = oppColor === COLORS.BLACK ? msg.cards : state.tools.b.map((c) => c.id);
-    state = assignDecks(state, w, b);
-    renderAll();
-    showToast("Gegner hat Karten gewählt");
+    const opponent = oppositeColor(gameConfig.humanColor);
+    if (msg.color === opponent) acceptDeck(opponent, msg.cards);
   } else if (msg.type === "card" && typeof msg.cardId === "string") {
-    if (gameConfig.mode !== "p2p" || isGameOver()) return;
-    executeCardPlay(msg.cardId, msg.payload || {}, { fromRemote: true });
+    if (!canReceiveAction()) return;
+    executeCardPlay(msg.cardId, msg.payload || {}, { fromRemote: true, remoteClocks: msg.clocks });
   } else if (msg.type === "move" && typeof msg.uci === "string") {
-    if (gameConfig.mode !== "p2p" || isGameOver()) return;
+    if (!canReceiveAction()) return;
     const from = algToSq(msg.uci.slice(0, 2));
     const to = algToSq(msg.uci.slice(2, 4));
     const promo = msg.uci.length === 5 ? msg.uci[4] : null;
@@ -1568,17 +1491,7 @@ function handleP2PMessage(msg) {
   } else if (msg.type === "rematch_request") {
     showPendingRequest("rematch", "Dein Gegner möchte eine Revanche!");
   } else if (msg.type === "rematch_accept") {
-    clearPendingRequest();
-    const nextHostColor =
-      p2pRole === "host"
-        ? oppositeColor(gameConfig.humanColor)
-        : gameConfig.humanColor;
-    startP2PMatch({
-      hostColor: nextHostColor,
-      timeControlKey: gameConfig.timeControlKey,
-      isHost: p2pRole === "host",
-    });
-    showToast("Revanche gestartet – Farben getauscht!");
+    startRematch();
   }
 }
 
@@ -1772,16 +1685,19 @@ function bindControls() {
     renderDeckPicker();
   });
 
-  els.btnDeckCancel.addEventListener("click", () => {
+  function cancelDeckPicker() {
+    if (pendingDecks) {
+      if (!window.confirm("Kartenauswahl abbrechen und Verbindung trennen?")) return;
+      disconnectP2P();
+      renderAll();
+    }
     deckPickerSession = null;
     els.modalDeck.classList.remove("open");
-  });
+  }
 
+  els.btnDeckCancel.addEventListener("click", cancelDeckPicker);
   els.modalDeck.addEventListener("click", (e) => {
-    if (e.target === els.modalDeck) {
-      deckPickerSession = null;
-      els.modalDeck.classList.remove("open");
-    }
+    if (e.target === els.modalDeck) cancelDeckPicker();
   });
 
   window.addEventListener("keydown", (e) => {
@@ -1789,8 +1705,7 @@ function bindControls() {
       closeCardsOverlay();
     }
     if (e.key === "Escape" && els.modalDeck.classList.contains("open")) {
-      deckPickerSession = null;
-      els.modalDeck.classList.remove("open");
+      cancelDeckPicker();
     }
     if (e.key === "Escape" && els.modalCatalog.classList.contains("open")) {
       els.modalCatalog.classList.remove("open");
@@ -1911,6 +1826,7 @@ function bindControls() {
       } else {
         el.innerHTML = `
           <div class="deck-card-head"><span>${renderCardIcon(item.icon)}</span><span>${item.name}</span></div>
+          ${item.isVictory ? "" : `<strong class="card-cost">${turnCost(item)}</strong>`}
           <div class="deck-card-cond">${item.category} · ${item.conditionText}</div>
           <div class="deck-card-desc">${item.description}</div>
         `;
@@ -1979,16 +1895,21 @@ function bindControls() {
 
   els.btnUndo.addEventListener("click", () => {
     if (aiThinking || state.history.length === 0) return;
-    let prev = undoMove(state);
-    if (gameConfig.mode === "ai" && prev && prev.turn !== gameConfig.humanColor && prev.history.length > 0) {
+    let prev = state;
+    do {
+      const before = prev.history.at(-1);
+      if (clocks && before.clocks) Object.assign(clocks, before.clocks);
       prev = undoMove(prev);
-    }
+    } while (gameConfig.mode === "ai" && prev.turn !== gameConfig.humanColor && prev.history.length);
     if (prev) {
+      cancelCardTargeting();
       state = prev;
+      if (gameConfig.mode === "local" && prefs.autoFlip) flipped = state.turn === COLORS.BLACK;
       manualEnd = null;
       if (clocks && !isGameOver()) startClockTicker();
       persistGame();
       renderAll();
+      maybeScheduleAI();
       showToast("Zug zurückgenommen");
     }
   });
@@ -2056,16 +1977,7 @@ function bindControls() {
       renderAll();
     } else if (kind === "rematch") {
       p2p.send({ type: "rematch_accept" });
-      const nextHostColor =
-        p2pRole === "host"
-          ? oppositeColor(gameConfig.humanColor)
-          : gameConfig.humanColor;
-      startP2PMatch({
-        hostColor: nextHostColor,
-        timeControlKey: gameConfig.timeControlKey,
-        isHost: p2pRole === "host",
-      });
-      showToast("Revanche gestartet – Farben getauscht!");
+      startRematch();
     }
   });
 

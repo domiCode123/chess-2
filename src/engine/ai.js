@@ -359,6 +359,23 @@ export function chooseCardAction(state, difficulty = "medium", toolRegistry = nu
       continue;
     }
 
+    if (def.targetMode === "two_own_pieces") {
+      const pairs = new Set();
+      for (const sq1 of getValidCardTargets(state, color, entry.id)) {
+        for (const sq2 of getValidCardTargets(state, color, entry.id, sq1)) {
+          const key = Math.min(sq1, sq2) * 64 + Math.max(sq1, sq2);
+          if (pairs.has(key)) continue;
+          pairs.add(key);
+          const payload = { sq1, sq2 };
+          const after = playCard(state, color, entry.id, payload, toolRegistry);
+          let gain = colorSign * evaluateBoard(after) - baseEval;
+          if (after.winner === color) gain += 100000;
+          if (!best || gain > best.gain) best = { cardId: entry.id, payload, gain };
+        }
+      }
+      continue;
+    }
+
     // 2. Single-square target cards (sample top candidates for speed)
     if (def.targetMode === "single_square") {
       const targets = getValidCardTargets(state, color, entry.id);

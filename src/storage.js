@@ -35,7 +35,7 @@ export function loadSavedGame() {
     const raw = localStorage.getItem(GAME_KEY);
     if (!raw) return null;
     const data = JSON.parse(raw);
-    if (!data || typeof data.initialFen !== "string" || !Array.isArray(data.uciMoves)) {
+    if (!data || typeof data.initialFen !== "string" || (!Array.isArray(data.actions) && !Array.isArray(data.uciMoves))) {
       return null;
     }
     return data;

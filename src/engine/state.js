@@ -167,6 +167,32 @@ export function getPositionKey(state) {
   return `${placement} ${state.turn} ${getCastlingString(state.castling)} ${ep}`;
 }
 
+// FEN cannot describe temporary effects. Equal durations must compare equal
+// even when the positions arose on different plies.
+export function getRepetitionKey(state) {
+  const effects = [];
+  const ply = state.ply;
+  for (const [sq, mod] of Object.entries(state.boardModifiers)) {
+    if (mod.untilPly > ply) effects.push([sq, mod.type, mod.untilPly - ply]);
+  }
+  state.board.forEach((piece, sq) => {
+    const meta = piece?.meta;
+    if (!meta) return;
+    if (meta.shieldUntilPly > ply) effects.push([sq, "shield", meta.shieldUntilPly - ply]);
+    if (meta.frozenUntilPly > ply) effects.push([sq, "ice", meta.frozenUntilPly - ply]);
+    if (meta.boostPly === ply) effects.push([sq, "boost", meta.boostType]);
+  });
+  for (const color of ["w", "b"]) {
+    const lock = state.cardLockUntilPly[color];
+    if (lock > ply) effects.push([color, "lock", lock - ply]);
+    for (const card of state.tools[color]) effects.push([color, card.id, card.used]);
+  }
+  if (state.cardUsedThisTurn) effects.push("used");
+  if (state.extraTurnFor) effects.push([state.extraTurnFor, state.extraTurnFilter]);
+  const fen = getPositionKey(state);
+  return effects.length ? fen + "|" + JSON.stringify(effects) : fen;
+}
+
 export function toFEN(state) {
   return `${getPositionKey(state)} ${state.halfMoveClock} ${state.fullMoveNumber}`;
 }

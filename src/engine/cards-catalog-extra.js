@@ -1,7 +1,7 @@
 /**
- * Extra 100 unique Chess 2 cards:
- * - 12 ultra-strong rainbow "Crazy" cards (CRAZY_CARDS)
- * - 88 additional regular cards across all 8 categories (EXTRA_REGULAR_CARDS)
+ * Additional Chess 2 cards:
+ * - 13 ultra-strong rainbow "Crazy" cards (CRAZY_CARDS)
+ * - 91 additional regular cards across all 8 categories (EXTRA_REGULAR_CARDS)
  */
 
 function card(id, name, icon, category, kind, targetMode, conditionText, description, rule) {
@@ -84,7 +84,7 @@ export const CRAZY_CARDS = Object.freeze([
   card(
     "crazy_nuke", "Atombombe", "☢", "Crazy", "move", "none",
     "Ab Zug 4, nicht im Schach",
-    "Verwandelt bis zu 3 zufällige Figuren beider Spieler (ohne König) in zufällige andere Figuren.",
+    "Verwandelt pro Spieler bis zu 3 zufällige Figuren (ohne König) in zufällige andere Figuren.",
     { type: "global_board", op: "nuke", minMove: 4, noCheck: true }
   ),
 ]);
@@ -234,7 +234,7 @@ export const EXTRA_REGULAR_CARDS = Object.freeze([
   // =========================================================================
   // POSITION +11
   // =========================================================================
-  card("pos_sprint_2", "Eilbote", "🏃", "Position", "move", "single_square", "Bauer auf Reihe 3–6 frei", "Ein eigener Bauer sprintet sofort 2 Felder vorwärts.", { type: "pawn_sprint" }),
+  card("pos_sprint_2", "Eilbote", "🏃", "Position", "move", "single_square", "Freie Strecke bis vor die letzte Reihe", "Ein eigener Bauer sprintet sofort 2 Felder vorwärts.", { type: "pawn_sprint" }),
   card("pos_swap_late", "Großtausch", "🔀", "Position", "move", "two_own_pieces", "Ab Zug 7, nicht im Schach", "Tausche 2 beliebige eigene Figuren (kein König).", { type: "swap", minMove: 7, noCheck: true }),
   card("pos_knight_home_2", "Heimritt", "🏇", "Position", "move", "single_square", "Eigener Springer unterwegs", "Ein eigener Springer kehrt auf sein Startfeld zurück.", { type: "piece_home", pieceType: "n" }),
   card("pos_rook_home_2", "Turm-Anker", "⚓", "Position", "move", "single_square", "Eigener Turm unterwegs", "Ein eigener Turm kehrt auf eine freie Ecke zurück.", { type: "piece_home", pieceType: "r" }),
